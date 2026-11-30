@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -78,6 +81,15 @@ class WatchViewModel(received: Flow<Received>, private val send: suspend (Tick) 
             else -> WatchState.Ready(list.needed, list.bought.take(shown), list.bought.size > shown)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), WatchState.Starting)
+
+    /**
+     * How many items are left to buy while Cairn should stay on screen, or null once it should let the watch face come back, when nothing is left
+     * to buy or there is no list. It says nothing while the list is still being read, and gives a new count after each tick that changes it.
+     */
+    val stayOnScreen: Flow<Int?> = state
+        .filterNot { it == WatchState.Starting }
+        .map { (it as? WatchState.Ready)?.needed?.size?.takeIf { left -> left > 0 } }
+        .distinctUntilChanged()
 
     /** Marks the item with this [key] bought, or needed again. */
     fun setBought(key: String, bought: Boolean) {

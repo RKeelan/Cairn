@@ -7,6 +7,7 @@ import com.rkeelan.cairn.link.WatchList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -68,6 +69,33 @@ class WatchViewModelTest {
         phoneSends(WatchList(emptyList()))
 
         assertTrue(watch.ready.isEmpty)
+    }
+
+    @Test
+    fun cairnStaysOnScreenWhileThereIsSomethingToBuy() = runTest {
+        val watch = watch()
+        val counts = mutableListOf<Int?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { watch.stayOnScreen.collect { counts += it } }
+
+        phoneSends(WatchList(listOf(item("Milk", 0), item("Eggs", 1))))
+        watch.setBought("milk", true)
+        watch.setBought("milk", false)
+        watch.setBought("milk", true)
+        watch.setBought("eggs", true)
+        phoneSends(null)
+
+        assertEquals(listOf(null, 2, 1, 2, 1, null), counts)
+    }
+
+    @Test
+    fun cairnSaysNothingAboutStayingOnScreenUntilTheListIsRead() = runTest {
+        // A Data Layer that has not answered yet.
+        val watch = WatchViewModel(MutableSharedFlow(), send = {})
+        val counts = mutableListOf<Int?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { watch.stayOnScreen.collect { counts += it } }
+
+        assertEquals(WatchState.Starting, watch.state.value)
+        assertTrue(counts.isEmpty())
     }
 
     @Test

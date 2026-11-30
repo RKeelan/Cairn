@@ -6,6 +6,7 @@ composeBom = "2026.11.01"
 wearCompose = "1.7.2"
 activity = "1.13.0"
 core = "1.19.1"
+wearOngoing = "1.1.0"
 lifecycle = "2.11.1"
 room = "2.8.5"
 work = "2.12.0"
@@ -50,6 +51,7 @@ androidx-credentials-play-services-auth = { module = "androidx.credentials:crede
 google-id = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleId" }
 play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
 androidx-wear-remote-interactions = { module = "androidx.wear:wear-remote-interactions", version.ref = "wearRemoteInteractions" }
+androidx-wear-ongoing = { module = "androidx.wear:wear-ongoing", version.ref = "wearOngoing" }
 play-app-update = { module = "com.google.android.play:app-update", version.ref = "playAppUpdate" }
 androidx-wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "wearTiles" }
 androidx-wear-protolayout = { module = "androidx.wear.protolayout:protolayout", version.ref = "wearProtolayout" }

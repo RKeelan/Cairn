@@ -109,6 +109,8 @@ subprojects {
                             "*Worker$*",
                             "*.Link",
                             "*.Link$*",
+                            "*.Ongoing",
+                            "*.Ongoing$*",
                             "*.SupabaseServer",
                             "*.SupabaseServer$*",
                             "*_Impl",

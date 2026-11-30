@@ -9,6 +9,7 @@ Four flat slate stones stacked by hand, each a little askew, getting smaller fro
 * The phone's icon is an adaptive icon. The stones sit inside the 66 dp circle in the middle of its 108 dp canvas, which every launcher mask shows.
 * Its themed icon, which Android 13 and later draw in the system's colours, is the same stones in one colour, each raised a little so that a gap shows between them.
 * The watch's icon is the same stones on a sea-green disc.
+* The icon the watch face shows while the watch app stays on screen, `wear/src/main/res/drawable/ic_status.xml`, is the themed icon's stones, which the system tints.
 
 ## Colour
 

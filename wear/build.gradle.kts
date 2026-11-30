@@ -81,6 +81,8 @@ dependencies {
     implementation(libs.androidx.wear.tiles)
     implementation(libs.androidx.wear.protolayout)
     implementation(libs.androidx.wear.protolayout.material3)
+    implementation(libs.androidx.core)
+    implementation(libs.androidx.wear.ongoing)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
