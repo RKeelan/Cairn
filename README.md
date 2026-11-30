@@ -12,6 +12,8 @@ The phone app keeps a copy of the list in a Room database, changes it at once, a
 
 The phone sends the watch the list over the Wearable Data Layer whenever it changes. A tick on the watch shows at once, and goes back to the phone as a data item of its own, which waits while the watch is out of the phone's range.
 
+Wear OS shows the watch face a while after the screen dims, so the watch app posts an Ongoing Activity while there is something to buy, which keeps it on screen and puts its icon on the watch face. It lets go when nothing is left to buy, when the app is swiped closed, or 30 minutes after it last opened or an item was ticked. Without leave to post notifications, which it asks for when it first opens, it keeps the system's behaviour.
+
 * An item is identified by its name, without regard to case or spacing, so "Milk" added on two phones is one item.
 * Where two changes to an item meet, the one made later wins.
 * Ticking an item marks it bought. Bought items stay on show after the needed ones, the most recently ticked first, so that a mistaken tick is easy to undo, and they are suggested when a name is typed.
