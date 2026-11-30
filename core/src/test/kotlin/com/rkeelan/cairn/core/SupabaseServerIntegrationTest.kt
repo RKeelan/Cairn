@@ -1,15 +1,22 @@
 package com.rkeelan.cairn.core
 
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -44,6 +51,29 @@ class SupabaseServerIntegrationTest {
         assertTrue(milk in reply.items)
         assertEquals(emptyList<Item>(), owner.sync(list.id, since = reply.revision, changes = emptyList()).items)
         assertEquals(list.id, owner.lists().first().id)
+    }
+
+    @Test
+    fun callsMadeTogetherWithAnExpiredSessionRenewItOnce() = runBlocking {
+        val owner = signedIn(OWNER)
+        val auth = owner.client.auth
+        val tokens = mutableSetOf<String>()
+        val watching = launch(Dispatchers.Unconfined) {
+            auth.sessionStatus.collect { status -> (status as? SessionStatus.Authenticated)?.let { synchronized(tokens) { tokens += it.session.accessToken } } }
+        }
+
+        repeat(3) {
+            // As when the phone wakes with the session past its expiry, before the client's own timer has renewed it.
+            val session = auth.currentSessionOrNull()!!
+            auth.importSession(session.copy(expiresAt = Clock.System.now() - 1.minutes), autoRefresh = false)
+            synchronized(tokens) { tokens.clear() }
+
+            (1..20).map { async(Dispatchers.IO) { owner.lists() } }.awaitAll()
+
+            assertEquals(1, synchronized(tokens) { tokens.count { token -> token != session.accessToken } })
+        }
+        watching.cancel()
+        assertEquals(Account.SignedIn(OWNER), owner.account.value)
     }
 
     @Test

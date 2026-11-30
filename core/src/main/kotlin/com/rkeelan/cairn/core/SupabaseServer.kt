@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.retry
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -43,6 +44,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import java.io.IOException
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -54,7 +56,8 @@ import kotlin.time.Duration.Companion.seconds
 class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) : Server {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val client = createSupabaseClient(url, key) {
+    // Internal so that the integration tests can expire the session.
+    internal val client = createSupabaseClient(url, key) {
         install(Auth) {
             // A sync in the background needs the session as much as one on screen does.
             enableLifecycleCallbacks = false
@@ -65,18 +68,42 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
     }
 
     override val account: StateFlow<Account> = client.auth.sessionStatus
-        .map { status ->
+        .runningFold(Account.Unknown as Account) { previous, status ->
             when (status) {
                 SessionStatus.Initializing -> Account.Unknown
 
                 is SessionStatus.NotAuthenticated -> Account.SignedOut
 
-                // A session that could not be refreshed, as when there is no connection, is still a session.
-                is SessionStatus.Authenticated, is SessionStatus.RefreshFailure ->
-                    client.auth.currentUserOrNull()?.email?.let { Account.SignedIn(it.lowercase()) } ?: Account.SignedOut
+                is SessionStatus.Authenticated -> status.session.user?.email?.let { Account.SignedIn(it.lowercase()) } ?: Account.SignedOut
+
+                // A session that could not be renewed, as when there is no connection, is still a session. The client reports no user for it, so
+                // the account is the one it was, or the one in the session the device keeps.
+                is SessionStatus.RefreshFailure -> previous as? Account.SignedIn ?: storedAccount()
             }
         }
         .stateIn(scope, SharingStarted.Eagerly, Account.Unknown)
+
+    private suspend fun storedAccount(): Account = try {
+        client.auth.sessionManager.loadSession().user?.email?.let { Account.SignedIn(it.lowercase()) } ?: Account.Unknown
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        Account.Unknown
+    }
+
+    // The client renews the session on a timer, which stops while the phone sleeps, and each call that finds the session expired renews it too, all
+    // at once. Renewing it here first, one call at a time, leaves the client's calls a session that has not expired.
+    private val renewal = Renewal(
+        due = { client.auth.currentSessionOrNull()?.let { it.expiresAt - RENEW_BEFORE_EXPIRY <= Clock.System.now() } ?: false },
+    ) {
+        try {
+            client.auth.refreshCurrentSession()
+        } catch (e: RestException) {
+            // Supabase refused the refresh token, as it does once it has revoked the session, so the session is over.
+            if (e.statusCode in REFUSED) client.auth.clearSession()
+            throw e
+        }
+    }
 
     override suspend fun signInWithGoogle(idToken: String, nonce: String) {
         calling {
@@ -152,6 +179,7 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
         }
         val resubscriptions = channel.status.filter { it == RealtimeChannel.Status.SUBSCRIBED }.drop(1)
         try {
+            renewal.beforeCall()
             channel.subscribe()
             emitAll(merge(revisions.map { }, resubscriptions.map { }))
         } finally {
@@ -167,6 +195,7 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
     }
 
     private suspend fun <T> calling(call: suspend () -> T): T = try {
+        renewal.beforeCall()
         call()
     } catch (e: CancellationException) {
         throw e
@@ -193,6 +222,12 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
         const val NOT_AN_EMAIL = "CA003"
 
         const val UNAUTHORIZED = 401
+
+        // What Supabase answers a refresh token it has revoked or does not know.
+        val REFUSED = setOf(400, UNAUTHORIZED)
+
+        // Long enough that a call's session does not expire on its way to the server.
+        val RENEW_BEFORE_EXPIRY = 30.seconds
 
         // Writes every field of an item, a missing quantity or unit included, which Json leaves out by default.
         val wholeItems = Json { encodeDefaults = true }
