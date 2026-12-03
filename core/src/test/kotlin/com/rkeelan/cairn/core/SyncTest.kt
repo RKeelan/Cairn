@@ -61,6 +61,20 @@ class SyncTest {
     }
 
     @Test
+    fun aRequestWaitsForTheSavedSessionToBeRead() = runTest {
+        val phone = device(email = null)
+        phone.server.readSession(ADA, reading = true)
+
+        phone.sync.request()
+        runCurrent()
+        assertEquals(0, backend.syncs)
+
+        phone.server.readSession(ADA)
+        runCurrent()
+        assertEquals(1, backend.syncs)
+    }
+
+    @Test
     fun anExchangeThatFindsNoConnectionSaysSo() = runTest {
         val phone = device()
         backend.reachable = false
