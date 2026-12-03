@@ -62,6 +62,7 @@ class AmountTest {
         assertEquals("500 g", Amount(500.0, "g").toString())
         assertEquals("0.5 kg", Amount(0.5, "kg").toString())
         assertEquals("0.333", Amount(1.0 / 3).toString())
+        assertEquals("0.001 kg", Amount(0.0004, "kg").toString())
         assertEquals("3", Amount(3.0).toString())
         assertEquals("box", Amount(unit = "box").toString())
         assertEquals("", Amount.NONE.toString())
@@ -70,6 +71,7 @@ class AmountTest {
     @Test
     fun aWordUnitIsPluralAfterAnyNumberButOne() {
         assertEquals("1 cup", Amount(1.0, "cup").toString())
+        assertEquals("1 cup", Amount(0.9996, "cup").toString())
         assertEquals("2 cups", Amount(2.0, "cup").toString())
         assertEquals("0.5 cups", Amount(0.5, "cup").toString())
         assertEquals("cup", Amount(unit = "cup").toString())
