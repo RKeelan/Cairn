@@ -115,7 +115,7 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
         }
     }
 
-    /** Makes the account first if there is none. Only a local Supabase stack has accounts with passwords: a hosted project signs in with Google alone. */
+    /** Makes the account first if there is none. The apps sign in with a password only to a local stack, and with Google to a hosted project. */
     override suspend fun signInWithPassword(email: String, password: String) {
         calling {
             try {

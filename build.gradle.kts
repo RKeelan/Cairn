@@ -36,7 +36,7 @@ plugins {
 val robolectricJvmArgs = listOf("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
 
 // Cairn's key, from a git-ignored keystore.properties at the repository's root, or else from ~/.android/cairn-keystore.properties, which
-// every checkout and worktree on the PC shares (see README.md). Without either, builds are signed with the debug key, so that CI and
+// every checkout and worktree on the PC shares (see docs/publishing.md). Without either, builds are signed with the debug key, so that CI and
 // `./gradlew check` build without it.
 val keystoreProperties =
     listOf(
@@ -46,7 +46,7 @@ val keystoreProperties =
         Properties().apply { file.inputStream().use(::load) }
     }
 
-// Cairn's version, Major.Minor.Revision, from cairn.version in version.properties (see README.md). The phone app's version code is
+// Cairn's version, Major.Minor.Revision, from cairn.version in version.properties (see docs/publishing.md). The phone app's version code is
 // major * 1,000,000 + minor * 1,000 + revision, so a newer version always has the greater code, as Play requires of each upload. Play also
 // requires each upload's code to differ from every other's, the other app's included, so the watch app's code adds 1,000,000,000.
 val cairnVersion =
@@ -155,7 +155,7 @@ subprojects {
             }
         }
 
-        // Publishing prod to Google Play, which scripts/publish.ps1 runs (see README.md). Each app's script names its track, and each release
+        // Publishing prod to Google Play, which scripts/publish.ps1 runs (see docs/publishing.md). Each app's script names its track, and each release
         // rolls out to the track's testers at once. The service account's JSON key is the file named by `-Pcairn.playCredentials=<path>`,
         // relative to the repository's root, or else the contents of the ANDROID_PUBLISHER_CREDENTIALS environment variable. Only the publish
         // tasks read it, so building and checking need neither.
