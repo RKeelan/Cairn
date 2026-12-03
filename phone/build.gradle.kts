@@ -1,7 +1,5 @@
 // The phone app: the list, with adding, editing and amounts, the people it is shared with, and the list it sends to the watch. It alone talks to
 // the Supabase project.
-import com.github.triplet.gradle.androidpublisher.ReleaseStatus
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -61,24 +59,11 @@ android {
             buildConfigField("String", "DEV_PASSWORD", javaString("cairn-dev-password"))
         }
     }
-
-    // Only prod is published. dev has its own application ID, which Play does not know, and it is the flavour measured.
-    playConfigs {
-        register("dev") {
-            enabled = false
-        }
-    }
 }
 
-// Publishing prod to Google Play's internal testing track, which scripts/publish.ps1 runs (see README.md). Each release rolls out to the
-// track's testers at once. The service account's JSON key is the file named by `-Pcairn.playCredentials=<path>`, relative to the repository's
-// root, or else the contents of the ANDROID_PUBLISHER_CREDENTIALS environment variable. Only the publish tasks read it, so building and
-// checking need neither.
+// Google Play's internal testing track. The root build.gradle.kts sets the rest of what publishing needs, for both apps.
 play {
     track = "internal"
-    releaseStatus = ReleaseStatus.COMPLETED
-    defaultToAppBundles = true
-    providers.gradleProperty("cairn.playCredentials").orNull?.let { serviceAccountCredentials.set(rootProject.file(it)) }
 }
 
 // Room writes each schema version here, to be committed: a migration is written and tested against the exported schemas.
@@ -86,12 +71,8 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
-// The Baseline Profile that :baselineprofile:phone generates, kept in src/main so that both flavours ship it. Release builds carry it, and Android
-// compiles the code it lists ahead of time.
+// The root build.gradle.kts sets the rest, for both apps.
 baselineProfile {
-    mergeIntoMain = true
-    // Generating needs a device, so a build never does it on its own.
-    automaticGenerationDuringBuild = false
     // The flavours share their code, so the dev flavour, which signs in to the local Supabase stack, generates the profile for both.
     variants {
         create("devRelease") {

@@ -6,18 +6,6 @@ plugins {
 }
 
 android {
-    namespace = "com.rkeelan.cairn.baselineprofile.phone"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
-
-    defaultConfig {
-        targetSdk = 37
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    targetProjectPath = ":phone"
-
     // The module runs in a process of its own, so the generator is told which app to start.
     productFlavors {
         named("dev") {

@@ -1,7 +1,5 @@
 // The watch app: the list, and a tap to tick an item off or back on. It gets the list from the phone app, through :link, and talks to nothing
 // else.
-import com.github.triplet.gradle.androidpublisher.ReleaseStatus
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -32,31 +30,17 @@ android {
     buildFeatures {
         compose = true
     }
-
-    // Only prod is published, as for the phone app.
-    playConfigs {
-        register("dev") {
-            enabled = false
-        }
-    }
 }
 
-// Publishing prod to the internal testing track of Play's Wear OS form factor, which Play keeps apart from the phone app's tracks. Otherwise
-// as for the phone app (see phone/build.gradle.kts).
+// The internal testing track of Play's Wear OS form factor, which Play keeps apart from the phone app's tracks. The root build.gradle.kts sets
+// the rest of what publishing needs, for both apps.
 play {
     track = "wear:internal"
-    releaseStatus = ReleaseStatus.COMPLETED
-    defaultToAppBundles = true
-    providers.gradleProperty("cairn.playCredentials").orNull?.let { serviceAccountCredentials.set(rootProject.file(it)) }
 }
 
-// The Baseline Profile that :baselineprofile:wear generates, kept in src/main so that both flavours ship it. Release builds carry it, and Android
-// compiles the code it lists ahead of time.
+// The root build.gradle.kts sets the rest, for both apps.
 baselineProfile {
-    mergeIntoMain = true
-    // Generating needs a device, so a build never does it on its own.
-    automaticGenerationDuringBuild = false
-    // The flavours share their code, so the dev flavour, which signs in to the local Supabase stack, generates the profile for both.
+    // The flavours share their code, so the dev flavour, which gets its list from the phone app's dev flavour, generates the profile for both.
     variants {
         create("devRelease") {
             from(project(":baselineprofile:wear"))

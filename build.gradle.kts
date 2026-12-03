@@ -1,9 +1,13 @@
+import androidx.baselineprofile.gradle.consumer.BaselineProfileConsumerExtension
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.dsl.TestExtension
 import com.android.build.api.variant.AndroidComponentsExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.api.variant.HasHostTestsBuilder
 import com.android.build.api.variant.HostTestBuilder
+import com.github.triplet.gradle.androidpublisher.ReleaseStatus
+import com.github.triplet.gradle.play.PlayPublisherExtension
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
@@ -149,6 +153,52 @@ subprojects {
             onVariants { variant ->
                 variant.signingConfig.from(key)
             }
+        }
+
+        // Publishing prod to Google Play, which scripts/publish.ps1 runs (see README.md). Each app's script names its track, and each release
+        // rolls out to the track's testers at once. The service account's JSON key is the file named by `-Pcairn.playCredentials=<path>`,
+        // relative to the repository's root, or else the contents of the ANDROID_PUBLISHER_CREDENTIALS environment variable. Only the publish
+        // tasks read it, so building and checking need neither.
+        pluginManager.withPlugin("com.github.triplet.play") {
+            extensions.configure<PlayPublisherExtension> {
+                releaseStatus.set(ReleaseStatus.COMPLETED)
+                defaultToAppBundles.set(true)
+                providers.gradleProperty("cairn.playCredentials").orNull?.let { serviceAccountCredentials.set(rootProject.file(it)) }
+            }
+            // Only prod is published. dev has its own application ID, which Play does not know, and it is the flavour measured.
+            (android as ExtensionAware).extensions.configure<NamedDomainObjectContainer<PlayPublisherExtension>>("playConfigs") {
+                register("dev") {
+                    enabled.set(false)
+                }
+            }
+        }
+
+        // The Baseline Profile that the app's module under :baselineprofile generates, kept in src/main so that both flavours ship it. Release
+        // builds carry it, and Android compiles the code it lists ahead of time. Each app's script names the module.
+        pluginManager.withPlugin("androidx.baselineprofile") {
+            extensions.configure<BaselineProfileConsumerExtension> {
+                mergeIntoMain = true
+                // Generating needs a device, so a build never does it on its own.
+                automaticGenerationDuringBuild = false
+            }
+        }
+    }
+
+    // The modules that generate the apps' Baseline Profiles. Each is named after the app it starts.
+    val moduleName = project.name
+    pluginManager.withPlugin("com.android.test") {
+        extensions.configure<TestExtension> {
+            namespace = "com.rkeelan.cairn.baselineprofile.$moduleName"
+            compileSdk {
+                version = release(37) { minorApiLevel = 2 }
+            }
+
+            defaultConfig {
+                targetSdk = 37
+                testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            }
+
+            targetProjectPath = ":$moduleName"
         }
     }
 

@@ -6,18 +6,6 @@ plugins {
 }
 
 android {
-    namespace = "com.rkeelan.cairn.baselineprofile.wear"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
-
-    defaultConfig {
-        targetSdk = 37
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    targetProjectPath = ":wear"
-
     // The module runs in a process of its own, so the generator is told which app to start.
     productFlavors {
         named("dev") {
@@ -30,7 +18,7 @@ baselineProfile {
     useConnectedDevices = true
 }
 
-// The flavours differ only in their package name and server, not in their code, so the dev flavour, which signs in to the local Supabase stack,
+// The flavours differ only in their package name, not in their code, so the dev flavour, which gets its list from the phone app's dev flavour,
 // generates the profile for both.
 androidComponents {
     beforeVariants(selector().withFlavor("environment" to "prod")) { it.enable = false }
