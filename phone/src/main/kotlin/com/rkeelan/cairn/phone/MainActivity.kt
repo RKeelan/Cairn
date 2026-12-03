@@ -13,6 +13,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.common.api.ApiException
 import com.rkeelan.cairn.link.InteractionTimer
+import com.rkeelan.cairn.link.LOG_TAG
 import com.rkeelan.cairn.link.Link
 import com.rkeelan.cairn.link.WatchApp
 import com.rkeelan.cairn.phone.ui.LocalInteractions
@@ -28,7 +29,7 @@ class MainActivity : ComponentActivity() {
     private val interactions = InteractionTimer(
         commits = { action -> window.decorView.viewTreeObserver.registerFrameCommitCallback(action) },
         now = System::nanoTime,
-        log = { Log.i(CairnApplication.TAG, it) },
+        log = { Log.i(LOG_TAG, it) },
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +39,7 @@ class MainActivity : ComponentActivity() {
         val faked = fakesUpdate(intent.getBooleanExtra("fakeUpdate", false))
         val updates = if (faked) AppUpdates.faked(this) else AppUpdates(this)
         val watchUpdates = WatchUpdates(BuildConfig.VERSION_CODE.toLong()) { node ->
-            Link.openStorePageOnWatch(this, node, PLAY_ID) { Log.w(CairnApplication.TAG, "update: could not open the Play Store on the watch", it) }
+            Link.openStorePageOnWatch(this, node, PLAY_ID) { Log.w(LOG_TAG, "update: could not open the Play Store on the watch", it) }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -50,8 +51,8 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Link.watchApps(this@MainActivity)
                         // As on a phone without Google Play services, which can have no watch.
-                        .catch { if (it is ApiException) Log.w(CairnApplication.TAG, "Could not ask the watch for its version", it) else throw it }
-                        .onEach { apps -> apps.forEach { (node, app) -> Log.i(CairnApplication.TAG, "update: watch $node has $app") } }
+                        .catch { if (it is ApiException) Log.w(LOG_TAG, "Could not ask the watch for its version", it) else throw it }
+                        .onEach { apps -> apps.forEach { (node, app) -> Log.i(LOG_TAG, "update: watch $node has $app") } }
                         .collect(watchUpdates::seen)
                 }
             }

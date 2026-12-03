@@ -18,6 +18,7 @@ import com.rkeelan.cairn.core.Problem
 import com.rkeelan.cairn.core.Server
 import com.rkeelan.cairn.core.SupabaseServer
 import com.rkeelan.cairn.core.Sync
+import com.rkeelan.cairn.link.LOG_TAG
 import com.rkeelan.cairn.link.Link
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,7 @@ class CairnApplication : Application() {
                         Link.publish(this@CairnApplication, watchList)
                     } catch (e: ApiException) {
                         // As on a phone without Google Play services, which can have no watch.
-                        Log.w(TAG, "Could not send the watch the list", e)
+                        Log.w(LOG_TAG, "Could not send the watch the list", e)
                     }
                 }
         }
@@ -75,7 +76,7 @@ class CairnApplication : Application() {
 
     val repository: ListRepository by lazy {
         val database = Room.databaseBuilder(this, ListDatabase::class.java, "list.db").build()
-        ListRepository(RoomListStore(database.lists()), server, onFailure = { Log.w(TAG, "Sync failed", it) })
+        ListRepository(RoomListStore(database.lists()), server, onFailure = { Log.w(LOG_TAG, "Sync failed", it) })
     }
 
     val settings: SettingsStore by lazy { SettingsStore(getSharedPreferences("settings", MODE_PRIVATE)) }
@@ -90,11 +91,8 @@ class CairnApplication : Application() {
         WorkManager.getInstance(this).enqueueUniqueWork("sync", ExistingWorkPolicy.REPLACE, request)
     }
 
-    companion object {
-        /** The tag the app logs under: `adb logcat -s Cairn`. */
-        const val TAG = "Cairn"
-
-        private val FEED_AFTER = 500.milliseconds
+    private companion object {
+        val FEED_AFTER = 500.milliseconds
     }
 }
 
