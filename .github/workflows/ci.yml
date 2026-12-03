@@ -6,6 +6,14 @@ on:
     paths-ignore:
       - '**/*.md'
       - .github/dependabot.yml
+  # Only runs on main write the Gradle cache that pull requests read, so refresh it when the dependencies change.
+  push:
+    branches: [ main ]
+    paths:
+      - gradle/libs.versions.toml
+      - gradle/wrapper/gradle-wrapper.properties
+      - '**/*.gradle.kts'
+      - .github/workflows/ci.yml
   workflow_dispatch:
 
 # A newer push to a pull request cancels the run still going for the one before.
