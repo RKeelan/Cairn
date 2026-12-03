@@ -1,7 +1,5 @@
 # Cairn
 
-[![CI](https://github.com/RKeelan/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/RKeelan/Cairn/actions/workflows/ci.yml)
-
 Cairn is a shopping list for Android phones and Wear OS watches, to which AI agents can add items.
 
 A household shares one list, which a [Supabase](https://supabase.com) project holds. On the phone, people add items, give them amounts, tick them off, and share the list. The watch shows the list and ticks items off, and gets everything through the phone, so it needs no connection of its own.
@@ -171,10 +169,10 @@ This is done once, in Play Console, in Google Cloud, and on the publishing PC.
 * In [Play Console](https://play.google.com/console), choose Create app. Name it Cairn, make it an app rather than a game and free, and accept the declarations. Once a bundle has been uploaded, the package name, `com.rkeelan.cairn`, cannot change.
 * Under Test and release > Advanced settings, on the Form factors tab, add Wear OS. Play then shows Wear OS's tracks beside the phone's.
 * Under Test and release > Testing > Internal testing, for the phone and again for Wear OS, on the Testers tab, select the email list holding the testers' Google accounts, creating it if it does not exist, and save.
-* Before uploading any bundle, make Cairn's key the app signing key. Play Console generates a key of its own when the app is created; a release signed with it would not install over a copy installed with adb, and the watch app installed one way would not link to a phone app installed the other. Under Test and release > App integrity, on the App signing tab, choose Change key, then "Export and upload a key from Java keystore". Download `pepk.jar` and the encryption public key it offers into `~\Downloads`, then run PEPK with JDK 17, since a newer JDK fails with "NoSuchAlgorithmException: RSA/NONE/OAEPWithSHA1AndMGF1Padding". Gradle's toolchain JDK 17 is under `~/.gradle/jdks`. The keystore's password is `storePassword` in `~/.android/cairn-keystore.properties`, and the key's password is the same:
+* Before uploading any bundle, make Cairn's key the app signing key. Play Console generates a key of its own when the app is created; a release signed with it would not install over a copy installed with adb, and the watch app installed one way would not link to a phone app installed the other. Under Test and release > App integrity, on the App signing tab, choose Change key, then "Export and upload a key from Java keystore". Download `pepk.jar` and the encryption public key it offers into `~\Downloads`, then run PEPK with JDK 17, since a newer JDK fails with "NoSuchAlgorithmException: RSA/NONE/OAEPWithSHA1AndMGF1Padding". Any JDK 17 will do. The keystore's password is `storePassword` in `~/.android/cairn-keystore.properties`, and the key's password is the same:
 
   ```powershell
-  $java = (Get-ChildItem $HOME\.gradle\jdks -Directory -Filter 'eclipse_adoptium-17-*' | Select-Object -First 1).FullName + '\bin\java.exe'
+  $java = '<JDK 17>\bin\java.exe'
   $password = ((Get-Content $HOME\.android\cairn-keystore.properties) -match '^storePassword=')[0] -replace '^storePassword=', ''
   & $java -jar $HOME\Downloads\pepk.jar --keystore=$HOME\.android\cairn.jks --alias=cairn --keystore-pass=$password --output=$HOME\Downloads\cairn-signing-key.zip --include-cert --rsa-aes-encryption --encryption-key-path=$HOME\Downloads\encryption_public_key.pem
   ```

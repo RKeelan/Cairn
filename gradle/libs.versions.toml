@@ -24,6 +24,7 @@ supabase = "3.9.0"
 ktor = "3.6.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
+# The androidx.baselineprofile plugin 1.5.0 does not work with Gradle 10, so a version that does must come before the wrapper moves to it.
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 androidxTestRunner = "1.7.0"
