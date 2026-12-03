@@ -18,7 +18,7 @@ The list the phone sends the watch, and the ticks the watch sends back, are in `
 
 Every tap shows its result within 100 ms of the finger lifting, the long-standing limit for a response to feel instantaneous ([Nielsen](https://www.nngroup.com/articles/response-times-3-important-limits/)), at the 90th percentile. Scrolling keeps up with the display's frame rate, drawing each frame in time for its refresh. Both hold on a Pixel 10 Pro XL and a Pixel Watch 4, in a release build. README.md, under "Measure speed", says how to measure them. Measure a change that could slow either.
 
-A tap's time runs from the finger lifting to the commit of the frame that first draws its result, when Android hands the frame to the display, which shows it at its next refresh. A click handler that changes what is shown calls `interactions.start` with the tap's name, so that the app times it. The time ends at the next frame, so a tap changes the state the screen reads at once, on the main thread, as the view models do, and leaves slower work, such as writing to Room or sending to the phone, to follow.
+A tap's time runs from the finger lifting to the commit of the frame that first draws its result, when Android hands the frame to the display, which shows it at its next refresh. The handlers of the taps README.md lists, under "Taps", call `interactions.start` with the tap's name, so that the app times them. A new tap in the activity's own window that changes what is shown does the same, and joins that list. The time ends at the next frame, so a tap changes the state the screen reads at once, on the main thread, as the view models do, and leaves slower work, such as writing to Room or sending to the phone, to follow.
 
 ## Supabase
 

@@ -135,12 +135,20 @@ private fun AddMemberBar(onAdd: (String) -> Unit) {
 /** The order this phone shows the list in, and signing out. */
 @Composable
 fun SettingsScreen(state: UiState.Ready, snackbars: SnackbarHostState, onOrder: (Order) -> Unit, onSignOut: () -> Unit, onBack: () -> Unit) {
+    val interactions = LocalInteractions.current
     Scaffold(topBar = { TopBar(stringResource(R.string.settings), onBack) }, snackbarHost = { SnackbarHost(snackbars) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Heading(stringResource(R.string.order))
             Order.entries.forEach { order ->
                 val chosen = order == state.settings.order
-                ListItem(selected = chosen, onClick = { onOrder(order) }, leadingContent = { RadioButton(selected = chosen, onClick = null) }) {
+                ListItem(
+                    selected = chosen,
+                    onClick = {
+                        interactions.start("order")
+                        onOrder(order)
+                    },
+                    leadingContent = { RadioButton(selected = chosen, onClick = null) },
+                ) {
                     Text(
                         stringResource(
                             when (order) {

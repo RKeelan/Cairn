@@ -91,7 +91,7 @@ Each app times a tap from the finger lifting to the commit of the frame that sho
 I Cairn   : interaction tick 12.3 ms
 ```
 
-The phone app times ticking an item off or back on (`tick`), adding an item with the add button or a suggestion (`add`), and going back to the list from the members or settings screen (`back`). The watch app times ticking an item off or back on (`tick`). The timer, `InteractionTimer` in `:link`, sees the touches the activity's window dispatches, so a tap in a dialog or a menu, which are windows of their own, a long press, which acts while the finger is down, and a key such as the keyboard's Done, log `untimed` in place of a time.
+The phone app times ticking an item off or back on (`tick`), adding an item with the add button or a suggestion (`add`), choosing the list's order in the settings (`order`), and going back to the list from the members or settings screen (`back`). The watch app times ticking an item off or back on (`tick`). The timer, `InteractionTimer` in `:link`, sees only the touches the activity's window dispatches. Taps in dialogs and menus, which are windows of their own, long presses, which act while the finger is down, and keys, such as the keyboard's Done, are not timed and log nothing. A timed action started without a touch, as by a screen reader, logs `untimed` in place of a time.
 
 Watch the log while tapping, by hand or with `adb shell input tap <x> <y>`, 20 times or more, and take the median and the 90th percentile of the times:
 
