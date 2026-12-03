@@ -46,13 +46,6 @@ function Stop-Publishing([string]$Message) {
     exit 1
 }
 
-# The version code the build gives a version, major * 1,000,000 + minor * 1,000 + revision, or $null if the
-# version is not Major.Minor.Revision.
-function Get-VersionCode([string]$Version) {
-    if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)$') { return $null }
-    return [int]$Matches[1] * 1000000 + [int]$Matches[2] * 1000 + [int]$Matches[3]
-}
-
 if ($SaveCredentials) {
     if (-not (Get-Command op -ErrorAction SilentlyContinue)) {
         Stop-Publishing "The 1Password CLI, op, is not on PATH."
@@ -86,8 +79,8 @@ Push-Location $RepoRoot
 try {
     $versionLine = Get-Content version.properties | Where-Object { $_ -match '^cairn\.version=' } | Select-Object -First 1
     $version = if ($versionLine) { $versionLine.Substring('cairn.version='.Length).Trim() } else { '' }
-    $versionCode = Get-VersionCode $version
-    if ($null -eq $versionCode) {
+    $versionPattern = '^\d+\.\d+\.\d+$'
+    if ($version -notmatch $versionPattern) {
         Stop-Publishing "cairn.version in version.properties must be Major.Minor.Revision, not '$version'."
     }
 
@@ -127,20 +120,19 @@ try {
     }
     $published = @(git tag --list 'play/*' |
             ForEach-Object { $_.Substring('play/'.Length) } |
-            Where-Object { $null -ne (Get-VersionCode $_) } |
-            Sort-Object { Get-VersionCode $_ } -Descending)
+            Where-Object { $_ -match $versionPattern } |
+            Sort-Object { [version]$_ } -Descending)
     if ($published.Count -gt 0) {
         $latest = $published[0]
-        $latestCode = Get-VersionCode $latest
-        if ($versionCode -le $latestCode) {
-            Stop-Publishing ("Cairn $latest (version code $latestCode) is already on Play, and Play accepts only a greater version code than it has seen. " +
-                "Raise cairn.version in version.properties above $latest (it is $version, version code $versionCode), and commit it.")
+        if ([version]$version -le [version]$latest) {
+            Stop-Publishing ("Cairn $latest is already on Play, and Play accepts only a greater version than it has seen. " +
+                "Raise cairn.version in version.properties above $latest (it is $version), and commit it.")
         }
     }
 
     $gradle = Join-Path $RepoRoot 'gradlew.bat'
     $gradleArgs = @(':phone:publishProdReleaseBundle', ':wear:publishProdReleaseBundle', '--no-daemon')
-    Write-Host "Publishing Cairn $version (version code $versionCode, $($versionCode + 1000000000) for the watch) to the internal testing tracks..." -ForegroundColor Yellow
+    Write-Host "Publishing Cairn $version to the internal testing tracks..." -ForegroundColor Yellow
     if ($Credentials) {
         & $gradle @gradleArgs "-Pcairn.playCredentials=$Credentials"
     } elseif ($env:ANDROID_PUBLISHER_CREDENTIALS) {

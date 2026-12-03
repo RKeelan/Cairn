@@ -53,6 +53,11 @@ jobs:
     - name: Check
       run: ./gradlew check --no-daemon
 
+    # The excluded rules object to things the scripts do on purpose, such as writing to the console in colour.
+    - name: Lint the PowerShell scripts
+      shell: pwsh
+      run: Invoke-ScriptAnalyzer -Path scripts -Recurse -EnableExit -ExcludeRule PSAvoidUsingWriteHost,PSAvoidUsingConvertToSecureStringWithPlainText,PSAvoidUsingPlainTextForPassword,PSUseShouldProcessForStateChangingFunctions
+
   # A local Supabase stack, built from the migrations and the seed data, and the Supabase client run against it.
   supabase:
     name: Supabase
