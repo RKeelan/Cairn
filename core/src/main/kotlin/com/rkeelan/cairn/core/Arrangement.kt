@@ -27,7 +27,10 @@ data class Arrangement(val needed: List<Item>, val bought: List<Item>, val moreB
     val isEmpty: Boolean get() = needed.isEmpty() && bought.isEmpty()
 
     companion object {
-        /** How many bought items a screen shows at first, and how many more it asks for each time. */
+        /**
+         * How many bought items a screen shows at first, and how many more it asks for each time. `WatchViewModel.BOUGHT_PAGE` in :wear, which
+         * does not depend on :core, must match.
+         */
         const val BOUGHT_PAGE = 20
     }
 }

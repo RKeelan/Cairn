@@ -108,7 +108,10 @@ class WatchViewModel(received: Flow<Received>, private val send: suspend (Tick) 
     }
 
     companion object {
-        /** How many bought items the watch shows at first, and how many more it shows each time. */
+        /**
+         * How many bought items the watch shows at first, and how many more it shows each time. `Arrangement.BOUGHT_PAGE` in :core, on which :wear
+         * does not depend, must match.
+         */
         const val BOUGHT_PAGE = 20
 
         // Long enough to keep the state through the screen turning off and on.

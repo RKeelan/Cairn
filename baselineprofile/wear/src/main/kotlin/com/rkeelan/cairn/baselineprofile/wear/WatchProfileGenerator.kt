@@ -32,7 +32,8 @@ class WatchProfileGenerator {
         list.fling(Direction.UP)
         device.waitForIdle()
 
-        // Ticks the first item off and back on, leaving the list as it was. A ticked row stays where it was until the list is next shown.
+        // Ticks the first item off and back on, leaving the list as it was. The ticked row moves down among the bought items, so the list is
+        // scrolled to find it.
         val row = checkNotNull(list.findObject(By.clickable(true).hasDescendant(By.textStartsWith("")))) { "The list has no items" }
         val name = row.findObject(By.textStartsWith("")).text
         row.click()
