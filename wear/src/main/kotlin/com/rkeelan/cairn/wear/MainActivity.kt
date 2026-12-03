@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 class MainActivity : ComponentActivity() {
-    // Times taps from the touch to the frame that shows their result, and logs them under the tag Cairn (README, "Measure speed").
+    // Times taps from the touch to the frame that shows their result, and logs them under the tag Cairn (docs/performance.md, "Taps").
     private val interactions = InteractionTimer(
         commits = { action -> window.decorView.viewTreeObserver.registerFrameCommitCallback(action) },
         now = System::nanoTime,

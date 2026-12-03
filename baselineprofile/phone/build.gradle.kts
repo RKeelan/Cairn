@@ -1,4 +1,4 @@
-// Generates the phone app's Baseline Profile on a connected device (see README.md, "Baseline Profiles"). It ships nothing of its own.
+// Generates the phone app's Baseline Profile on a connected device (see docs/performance.md, "Baseline Profiles"). It ships nothing of its own.
 plugins {
     alias(libs.plugins.android.test)
     alias(libs.plugins.baselineprofile)

@@ -1,6 +1,6 @@
 # Builds the prod flavour's release bundles of the phone app and the watch app and publishes them to Google Play's
 # internal testing tracks, the phone's and Wear OS's, from which the phone and the watch update them. See
-# "Publishing" in the README.
+# docs/publishing.md.
 #
 # Play accepts each version code only once, so each upload needs a greater cairn.version than the last. Every
 # version published is tagged play/<version> and the tag pushed to origin, and the script fetches origin's tags
@@ -84,7 +84,7 @@ try {
         Stop-Publishing "cairn.version in version.properties must be Major.Minor.Revision, not '$version'."
     }
 
-    # The same two places the build looks for the properties of Cairn's key (see "Signing" in the README).
+    # The same two places the build looks for the properties of Cairn's key (see "Signing" in docs/publishing.md).
     $keystoreProperties = @('keystore.properties', (Join-Path $HOME '.android\cairn-keystore.properties'))
     if (-not ($keystoreProperties | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })) {
         Stop-Publishing ("Neither keystore.properties nor ~/.android/cairn-keystore.properties exists, so the builds would be " +
