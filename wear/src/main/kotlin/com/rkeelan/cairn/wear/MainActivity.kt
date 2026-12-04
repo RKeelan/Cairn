@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.rkeelan.cairn.link.InteractionTimer
+import com.rkeelan.cairn.link.LOG_TAG
 import com.rkeelan.cairn.link.Link
 import com.rkeelan.cairn.wear.ui.WatchApp
 import kotlinx.coroutines.launch
@@ -24,7 +25,7 @@ class MainActivity : ComponentActivity() {
     private val interactions = InteractionTimer(
         commits = { action -> window.decorView.viewTreeObserver.registerFrameCommitCallback(action) },
         now = System::nanoTime,
-        log = { Log.i(TAG, it) },
+        log = { Log.i(LOG_TAG, it) },
     )
 
     private val model: WatchViewModel by viewModels { WatchViewModel.Factory }
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Could not tell the phone the watch app's version", e)
+                Log.w(LOG_TAG, "Could not tell the phone the watch app's version", e)
             }
         }
         // The phone follows the server only while its own app is open, so each time this app comes to the front, it asks the phone to catch up.
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Could not ask the phone to sync", e)
+                    Log.w(LOG_TAG, "Could not ask the phone to sync", e)
                 }
             }
         }
@@ -84,8 +85,4 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean = interactions.dispatching(ev.eventTimeNanos) { super.dispatchTouchEvent(ev) }
-
-    private companion object {
-        const val TAG = "Cairn"
-    }
 }

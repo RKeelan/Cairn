@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.WearableListenerService
+import com.rkeelan.cairn.link.LOG_TAG
 import com.rkeelan.cairn.link.Link
 import com.rkeelan.cairn.link.Tick
 import kotlinx.coroutines.runBlocking
@@ -28,7 +29,7 @@ class TickService : WearableListenerService() {
                     Link.taken(this@TickService, uri)
                 } catch (e: Exception) {
                     // The tick stays, to be taken again; taking it twice changes nothing.
-                    Log.w(CairnApplication.TAG, "Could not delete a tick", e)
+                    Log.w(LOG_TAG, "Could not delete a tick", e)
                 }
             }
         }

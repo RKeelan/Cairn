@@ -13,6 +13,7 @@ import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.appupdate.testing.FakeAppUpdateManager
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
+import com.rkeelan.cairn.link.LOG_TAG
 import com.rkeelan.cairn.link.Link
 
 /**
@@ -54,13 +55,13 @@ class AppUpdates(
             .addOnSuccessListener { info ->
                 asking = false
                 val action = updateAction(info.updateAvailability(), info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE))
-                if (action != UpdateAction.None) Log.i(CairnApplication.TAG, "update: version ${info.availableVersionCode()} $action")
+                if (action != UpdateAction.None) Log.i(LOG_TAG, "update: version ${info.availableVersionCode()} $action")
                 install = if (action == UpdateAction.None) null else start
                 then(info, action)
             }
             .addOnFailureListener { e ->
                 asking = false
-                Log.w(CairnApplication.TAG, "update: asking Play failed", e)
+                Log.w(LOG_TAG, "update: asking Play failed", e)
             }
     }
 
@@ -71,7 +72,7 @@ class AppUpdates(
         try {
             manager.startUpdateFlowForResult(info, activity, AppUpdateOptions.defaultOptions(AppUpdateType.IMMEDIATE), UPDATE_REQUEST)
         } catch (e: Exception) {
-            Log.w(CairnApplication.TAG, "update: starting failed", e)
+            Log.w(LOG_TAG, "update: starting failed", e)
         }
     }
 
