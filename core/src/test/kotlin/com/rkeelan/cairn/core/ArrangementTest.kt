@@ -26,11 +26,12 @@ class ArrangementTest {
 
     @Test
     fun theOrderAppliesToTheNeededItemsOnly() {
-        val newest = list.arranged(Settings(order = Order.NEWEST_FIRST))
-        val alphabetical = list.arranged(Settings(order = Order.ALPHABETICAL))
+        val withCheese = list.add("Cheese", now = 300)
+        val newest = withCheese.arranged(Settings(order = Order.NEWEST_FIRST))
+        val alphabetical = withCheese.arranged(Settings(order = Order.ALPHABETICAL))
 
-        assertEquals(listOf("Bread", "Milk"), names(newest.needed))
-        assertEquals(listOf("Bread", "Milk"), names(alphabetical.needed))
+        assertEquals(listOf("Cheese", "Bread", "Milk"), names(newest.needed))
+        assertEquals(listOf("Bread", "Cheese", "Milk"), names(alphabetical.needed))
         assertEquals(listOf("apples", "eggs"), names(newest.bought))
         assertEquals(listOf("apples", "eggs"), names(alphabetical.bought))
     }
