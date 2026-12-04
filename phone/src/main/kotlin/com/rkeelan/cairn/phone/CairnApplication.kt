@@ -26,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -101,7 +102,10 @@ class CairnApplication : Application() {
 /** Sends what the device changed while it had no connection. WorkManager tries again later if there is still none. */
 class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        val repository = (applicationContext as CairnApplication).repository
+        val application = applicationContext as CairnApplication
+        // WorkManager may have started the app for this, with the saved session still being read.
+        if (application.server.account.first { it != Account.Unknown } !is Account.SignedIn) return Result.success()
+        val repository = application.repository
         return if (repository.sync() || repository.problem.value != Problem.OFFLINE) Result.success() else Result.retry()
     }
 }
