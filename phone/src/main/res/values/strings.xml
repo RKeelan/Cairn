@@ -52,6 +52,6 @@
 
     <string name="notice_sign_in_failed">Sign-in failed</string>
     <string name="notice_no_connection">No connection</string>
-    <string name="notice_not_an_email">Not a valid email address</string>
+    <string name="notice_not_an_email">Invalid email address</string>
     <string name="notice_failed">Something went wrong</string>
 </resources>
