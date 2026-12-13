@@ -1,6 +1,7 @@
 package com.rkeelan.cairn.phone
 
 import android.content.Context
+import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -36,18 +37,23 @@ suspend fun googleToken(activity: Context, clientId: String): GoogleToken {
         throw GoogleSignInException(cancelled = true, e)
     } catch (e: NoCredentialException) {
         // The phone has no Google account to offer.
-        throw GoogleSignInException(cancelled = false, e)
+        throw failed("Google sign-in: no account to offer", e)
     } catch (e: GetCredentialException) {
-        throw GoogleSignInException(cancelled = false, e)
+        throw failed("Google sign-in failed: ${e.type}", e)
     }
     if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-        throw GoogleSignInException(cancelled = false)
+        throw failed("Google sign-in returned a credential of type ${credential.type}")
     }
     return try {
         GoogleToken(GoogleIdTokenCredential.createFrom(credential.data).idToken, nonce)
     } catch (e: GoogleIdTokenParsingException) {
-        throw GoogleSignInException(cancelled = false, e)
+        throw failed("Google sign-in returned a token that could not be read", e)
     }
+}
+
+private fun failed(message: String, cause: Throwable? = null): GoogleSignInException {
+    Log.w(CairnApplication.TAG, message, cause)
+    return GoogleSignInException(cancelled = false, cause)
 }
 
 private const val NONCE_BYTES = 32
