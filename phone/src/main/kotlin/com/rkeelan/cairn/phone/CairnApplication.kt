@@ -16,6 +16,7 @@ import com.rkeelan.cairn.core.Account
 import com.rkeelan.cairn.core.ListRepository
 import com.rkeelan.cairn.core.Problem
 import com.rkeelan.cairn.core.Server
+import com.rkeelan.cairn.core.SessionDropLog
 import com.rkeelan.cairn.core.SupabaseServer
 import com.rkeelan.cairn.core.Sync
 import com.rkeelan.cairn.link.Link
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 /** How this build's accounts sign in: with Google, through [googleClientId], and in the dev flavour as one of [devAccounts] with [devPassword]. */
@@ -71,7 +74,16 @@ class CairnApplication : Application() {
         devPassword = BuildConfig.DEV_PASSWORD,
     )
 
-    val server: Server by lazy { SupabaseServer(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY) }
+    val server: Server by lazy {
+        SupabaseServer(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY) { reason ->
+            Log.w(TAG, "Session lost: $reason")
+            sessionDrops.record(Clock.System.now(), reason)
+        }
+    }
+
+    // In the app's external files, where adb can read it from a release build:
+    // `adb shell cat /sdcard/Android/data/com.rkeelan.cairn/files/session-drops.txt`.
+    private val sessionDrops by lazy { SessionDropLog(File(getExternalFilesDir(null) ?: filesDir, "session-drops.txt")) }
 
     val repository: ListRepository by lazy {
         val database = Room.databaseBuilder(this, ListDatabase::class.java, "list.db").build()

@@ -1,5 +1,6 @@
 package com.rkeelan.cairn.core
 
+import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.CoroutineStart
@@ -26,8 +27,8 @@ import kotlin.time.Duration.Companion.seconds
 class SupabaseServerIntegrationTest {
     private val run = UUID.randomUUID().toString().take(8)
 
-    private suspend fun signedIn(email: String): SupabaseServer {
-        val server = SupabaseServer(URL, KEY, rememberSession = false)
+    private suspend fun signedIn(email: String, onSessionDropped: (String) -> Unit = {}): SupabaseServer {
+        val server = SupabaseServer(URL, KEY, rememberSession = false, onSessionDropped)
         server.signInWithPassword(email, PASSWORD)
         withTimeout(10.seconds) { server.account.first { it == Account.SignedIn(email) } }
         return server
@@ -164,6 +165,47 @@ class SupabaseServerIntegrationTest {
 
         withTimeout(10.seconds) { owner.account.first { it == Account.SignedOut } }
         assertTrue(failure { owner.lists() } is ServerException.SignedOut)
+    }
+
+    @Test
+    fun signingOutIsNotReportedAsALostSession() = runBlocking {
+        val drops = mutableListOf<String>()
+        val owner = signedIn(OWNER) { synchronized(drops) { drops += it } }
+
+        owner.signOut()
+
+        withTimeout(10.seconds) { owner.account.first { it == Account.SignedOut } }
+        assertEquals(emptyList<String>(), synchronized(drops) { drops.toList() })
+    }
+
+    @Test
+    fun aSessionRevokedElsewhereIsReportedWhenItsRenewalIsRefused() = runBlocking {
+        val drops = mutableListOf<String>()
+        val owner = signedIn(OWNER) { synchronized(drops) { drops += it } }
+        val auth = owner.client.auth
+        signedIn(OWNER).client.auth.signOut(SignOutScope.OTHERS)
+
+        auth.importSession(auth.currentSessionOrNull()!!.copy(expiresAt = Clock.System.now() - 1.minutes), autoRefresh = false)
+        failure { owner.lists() }
+
+        withTimeout(10.seconds) { owner.account.first { it == Account.SignedOut } }
+        val reason = synchronized(drops) { drops.single() }
+        assertTrue(reason, reason.startsWith("Renewal refused with 400"))
+    }
+
+    @Test
+    fun aSessionTheClientDropsItselfIsReportedWithTheClientsError() = runBlocking {
+        val drops = mutableListOf<String>()
+        val owner = signedIn(OWNER) { synchronized(drops) { drops += it } }
+        val auth = owner.client.auth
+        signedIn(OWNER).client.auth.signOut(SignOutScope.OTHERS)
+
+        // The client renews an expired session it is given, and clears it when the renewal is refused.
+        auth.importSession(auth.currentSessionOrNull()!!.copy(expiresAt = Clock.System.now() - 1.minutes), autoRefresh = true)
+
+        withTimeout(10.seconds) { owner.account.first { it == Account.SignedOut } }
+        val reason = synchronized(drops) { drops.single() }
+        assertTrue(reason, reason.contains("refresh", ignoreCase = true))
     }
 
     @Test

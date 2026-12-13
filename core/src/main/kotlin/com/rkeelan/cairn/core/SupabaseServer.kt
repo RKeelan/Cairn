@@ -10,6 +10,8 @@ import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.exceptions.RestException
+import io.github.jan.supabase.logging.LogLevel
+import io.github.jan.supabase.logging.SupabaseLoggingProcessor
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.postgrest
@@ -51,13 +53,19 @@ import kotlin.time.Duration.Companion.seconds
  * The Supabase project that holds the lists, at [url], reached with its publishable [key].
  *
  * The project's database does the work: `supabase/migrations` defines the tables and the functions called here. A session is kept on the device
- * and refreshed as needed, unless [rememberSession] is false, as it is in tests.
+ * and refreshed as needed, unless [rememberSession] is false, as it is in tests. [onSessionDropped] hears of each time the session is lost without the
+ * user signing out, with the likeliest reason.
  */
-class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) : Server {
+class SupabaseServer(url: String, key: String, rememberSession: Boolean = true, onSessionDropped: (reason: String) -> Unit = {}) : Server {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val watch = SessionWatch(onSessionDropped)
 
     // Internal so that the integration tests can expire the session.
     internal val client = createSupabaseClient(url, key) {
+        // The client clears the session itself when a renewal it starts is refused, and logs why only as an error.
+        val platform = defaultLoggingFactory
+        defaultLoggingFactory = { level -> WatchingErrors(platform(level), watch) }
         install(Auth) {
             // A sync in the background needs the session as much as one on screen does.
             enableLifecycleCallbacks = false
@@ -69,7 +77,7 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
 
     override val account: StateFlow<Account> = client.auth.sessionStatus
         .runningFold(Account.Unknown as Account) { previous, status ->
-            when (status) {
+            val next = when (status) {
                 SessionStatus.Initializing -> Account.Unknown
 
                 is SessionStatus.NotAuthenticated -> Account.SignedOut
@@ -80,6 +88,7 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
                 // the account is the one it was, or the one in the session the device keeps.
                 is SessionStatus.RefreshFailure -> previous as? Account.SignedIn ?: storedAccount()
             }
+            next.also { watch.changed(previous, it) }
         }
         .stateIn(scope, SharingStarted.Eagerly, Account.Unknown)
 
@@ -100,7 +109,10 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
             client.auth.refreshCurrentSession()
         } catch (e: RestException) {
             // Supabase refused the refresh token, as it does once it has revoked the session, so the session is over.
-            if (e.statusCode in REFUSED) client.auth.clearSession()
+            if (e.statusCode in REFUSED) {
+                watch.error("Renewal refused with ${e.statusCode}: ${e.message}")
+                client.auth.clearSession()
+            }
             throw e
         }
     }
@@ -191,6 +203,7 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
     }
 
     override suspend fun signOut() {
+        watch.signingOut()
         calling { client.auth.signOut() }
     }
 
@@ -233,5 +246,15 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true) 
         val wholeItems = Json { encodeDefaults = true }
 
         val RETRY_AFTER = 10.seconds
+    }
+}
+
+/** Passes the client's logs to [platform], and the sign-in errors among them to [watch] too. */
+private class WatchingErrors(private val platform: SupabaseLoggingProcessor, private val watch: SessionWatch) : SupabaseLoggingProcessor {
+    override fun isEnabled(level: LogLevel) = level == LogLevel.ERROR || platform.isEnabled(level)
+
+    override fun processLog(level: LogLevel, tag: String, throwable: Throwable?, message: String) {
+        if (level == LogLevel.ERROR && tag.startsWith(Auth.LOGGING_TAG)) watch.error(listOfNotNull(message, throwable?.message).joinToString(": "))
+        if (platform.isEnabled(level)) platform.processLog(level, tag, throwable, message)
     }
 }
