@@ -54,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -74,6 +75,7 @@ import com.rkeelan.cairn.core.ShoppingList
 import com.rkeelan.cairn.core.Status
 import com.rkeelan.cairn.core.StoreFilter
 import com.rkeelan.cairn.core.keyOf
+import com.rkeelan.cairn.core.storeKey
 import com.rkeelan.cairn.phone.R
 import com.rkeelan.cairn.phone.UiState
 import kotlinx.coroutines.launch
@@ -84,7 +86,8 @@ private const val MAX_AMOUNT_LENGTH = 30
 /**
  * The list: the items still needed, then those bought, the most recently ticked first, with a bar at the bottom for adding to it. A tap ticks an
  * item off or back on, a swipe removes it, and a long press edits its name, amount and store. Whatever is removed can be put back from the snackbar
- * that says so. Once an item has a store, a row of chips under the title shows only one store's items, and new items go to that store.
+ * that says so. Once an item has a store, a row of chips under the title shows only one store's items, and new items go to that store. The bar at
+ * the bottom also picks the store that new items go to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,6 +100,7 @@ fun ListScreen(
     onRestore: (List<Item>) -> Unit,
     onEdit: (key: String, name: String, amount: String, store: String?) -> Unit,
     onShow: (StoreFilter) -> Unit,
+    onAddAt: (store: String?) -> Unit,
     onMoreBought: () -> Unit,
     onMembers: () -> Unit,
     onSettings: () -> Unit,
@@ -145,7 +149,9 @@ fun ListScreen(
         bottomBar = {
             AddBar(
                 list = state.list,
-                store = (state.settings.shown as? StoreFilter.At)?.store,
+                store = state.addingAt,
+                stores = remember(state.list, state.settings, state.addingAt) { state.settings.storesByUse(state.list, state.addingAt) },
+                onPick = onAddAt,
                 onAdd = { name, amount ->
                     onAdd(name, amount)
                     added = keyOf(name)
@@ -316,11 +322,16 @@ private fun Heading(text: String, modifier: Modifier = Modifier) {
 /**
  * Where an item is typed and added, perhaps with an amount after its name, as in "bread 2 loaves" (see [Amount.split]). While something is typed,
  * the bar offers the items bought before that match its name, each to be added with the typed amount. The keyboard stays up after an item is
- * added, ready for the next. While the list shows only one [store]'s items, the bar says that it adds there.
+ * added, ready for the next.
+ *
+ * Items are added at [store], if there is one, which the bar names. While the name has the focus, a row of chips just above it offers
+ * [stores], in the order given: a tap picks one, and a tap on the one picked picks none. The pick stays for the items after, so that a run of one store's
+ * items takes one tap.
  */
 @Composable
-private fun AddBar(list: ShoppingList, store: String?, onAdd: (name: String, amount: Amount) -> Unit) {
+private fun AddBar(list: ShoppingList, store: String?, stores: List<String>, onPick: (String?) -> Unit, onAdd: (name: String, amount: Amount) -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
     val (typedName, typedAmount) = remember(typed) { Amount.split(typed) }
     val suggestions = remember(list, typedName) { list.suggestions(typedName) }
     val interactions = LocalInteractions.current
@@ -342,6 +353,7 @@ private fun AddBar(list: ShoppingList, store: String?, onAdd: (name: String, amo
                     }
                 }
             }
+            if (focused && stores.isNotEmpty()) StoresToAddAt(store, stores, onPick)
             Row(
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -350,7 +362,7 @@ private fun AddBar(list: ShoppingList, store: String?, onAdd: (name: String, amo
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { typed = it.take(MAX_NAME_LENGTH) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
                     placeholder = { Text(store?.let { stringResource(R.string.add_item_at, it) } ?: stringResource(R.string.add_item)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
@@ -363,6 +375,31 @@ private fun AddBar(list: ShoppingList, store: String?, onAdd: (name: String, amo
                     Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.add))
                 }
             }
+        }
+    }
+}
+
+/** Chips for each of [stores], with [picked] selected, that pick the store items are added at, or none when the picked one is tapped again. */
+@Composable
+private fun StoresToAddAt(picked: String?, stores: List<String>, onPick: (String?) -> Unit) {
+    val interactions = LocalInteractions.current
+    // The row opens with the picked store in view, though it be far along.
+    val row = rememberLazyListState(initialFirstVisibleItemIndex = stores.indexOfFirst { storeKey(it) == picked?.let(::storeKey) }.coerceAtLeast(0))
+    LazyRow(
+        state = row,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(stores, key = { it }) { store ->
+            val selected = picked?.let(::storeKey) == storeKey(store)
+            FilterChip(
+                selected = selected,
+                onClick = {
+                    interactions.start("pick")
+                    onPick(if (selected) null else store)
+                },
+                label = { Text(store) },
+            )
         }
     }
 }

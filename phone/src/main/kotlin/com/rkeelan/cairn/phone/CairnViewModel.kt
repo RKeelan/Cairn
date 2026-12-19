@@ -20,6 +20,8 @@ import com.rkeelan.cairn.core.ShoppingList
 import com.rkeelan.cairn.core.StoreFilter
 import com.rkeelan.cairn.core.Sync
 import com.rkeelan.cairn.core.arranged
+import com.rkeelan.cairn.core.storeKey
+import com.rkeelan.cairn.core.storeOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,7 +43,7 @@ sealed interface UiState {
     /**
      * The list, with [arrangement] laying its items out as [settings] say. [members] are the people it is shared with, and [problem] says why
      * the copy may be behind the server's, if it may be. [email] is empty for the moment after the app starts when the list is on screen and the
-     * saved session is still being read.
+     * saved session is still being read. [addingAt] is the store that items added now go to, or null for none.
      */
     data class Ready(
         val email: String,
@@ -50,6 +52,7 @@ sealed interface UiState {
         val settings: Settings,
         val members: List<String>,
         val problem: Problem?,
+        val addingAt: String? = null,
     ) : UiState
 }
 
@@ -63,21 +66,26 @@ class CairnViewModel(private val repository: ListRepository, private val server:
     private val said = MutableStateFlow<Notice?>(null)
     private val boughtShown = MutableStateFlow(Arrangement.BOUGHT_PAGE)
 
+    // The store items are added at, which starts as the one store whose items the list shows, if it shows only one's.
+    private val addingAt = MutableStateFlow(storeShownBy(settingsStore.settings.value.shown))
+
     private class Sharing(val listId: String?, val members: List<String>, val problem: Problem?, val signingIn: Boolean, val boughtShown: Int)
 
     private val sharing = combine(repository.listId, repository.members, repository.problem, signingIn, boughtShown, ::Sharing)
 
-    val state: StateFlow<UiState> = combine(server.account, repository.list, settingsStore.settings, sharing) { account, list, settings, sharing ->
-        fun ready(email: String) = UiState.Ready(email, list, list.arranged(settings, sharing.boughtShown), settings, sharing.members, sharing.problem)
-        when (account) {
-            // A device with a copy of a list was signed in when it last ran, so it shows the copy without waiting for the session.
-            Account.Unknown -> if (sharing.listId != null) ready(email = "") else UiState.Starting
+    val state: StateFlow<UiState> =
+        combine(server.account, repository.list, settingsStore.settings, sharing, addingAt) { account, list, settings, sharing, adding ->
+            fun ready(email: String) =
+                UiState.Ready(email, list, list.arranged(settings, sharing.boughtShown), settings, sharing.members, sharing.problem, adding)
+            when (account) {
+                // A device with a copy of a list was signed in when it last ran, so it shows the copy without waiting for the session.
+                Account.Unknown -> if (sharing.listId != null) ready(email = "") else UiState.Starting
 
-            Account.SignedOut -> UiState.SignedOut(sharing.signingIn)
+                Account.SignedOut -> UiState.SignedOut(sharing.signingIn)
 
-            is Account.SignedIn -> if (sharing.problem == Problem.NOT_INVITED) UiState.NotInvited(account.email) else ready(account.email)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), UiState.Starting)
+                is Account.SignedIn -> if (sharing.problem == Problem.NOT_INVITED) UiState.NotInvited(account.email) else ready(account.email)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), UiState.Starting)
 
     /** What went wrong most recently, until [dismissNotice]. */
     val notice: StateFlow<Notice?> = said.asStateFlow()
@@ -86,10 +94,18 @@ class CairnViewModel(private val repository: ListRepository, private val server:
         said.value = null
     }
 
-    /** Adds [name], with [amount] if it is not none, at the store the list is showing, if it is showing only one store's items. */
+    /**
+     * Adds [name], with [amount] if it is not none, at the store picked for adding, if one is. With none picked, an item added before comes back at
+     * the store it had.
+     */
     fun add(name: String, amount: Amount = Amount.NONE) {
-        val store = (settingsStore.settings.value.shown as? StoreFilter.At)?.store
+        val store = addingAt.value
         edit { add(name, it, amount, store) }
+    }
+
+    /** Picks [store] for the items added from now on, until another is picked, or none if it is null. */
+    fun addAt(store: String?) {
+        addingAt.value = storeOf(store)
     }
 
     fun setTicked(key: String, ticked: Boolean) = edit { if (ticked) tick(key, it) else untick(key, it) }
@@ -109,14 +125,20 @@ class CairnViewModel(private val repository: ListRepository, private val server:
 
     fun setOrder(order: Order) = changeSettings { copy(order = order) }
 
-    /** Shows only the items [filter] lets through, on the phone and the watch. */
-    fun show(filter: StoreFilter) = changeSettings { copy(shown = filter) }
+    /** Shows only the items [filter] lets through, on the phone and the watch, and picks the one store it shows, or none, for adding. */
+    fun show(filter: StoreFilter) {
+        changeSettings { copy(shown = filter) }
+        addingAt.value = storeShownBy(filter)
+    }
 
     /** Adds [store] to those an item can be bought at. */
     fun addStore(store: String) = changeSettings { withStore(store) }
 
-    /** Takes [store] out of those offered for an item. Items already there keep it. */
-    fun removeStore(store: String) = changeSettings { withoutStore(store) }
+    /** Takes [store] out of those offered for an item, and out of being picked for adding. Items already there keep it. */
+    fun removeStore(store: String) {
+        changeSettings { withoutStore(store) }
+        if (addingAt.value?.let(::storeKey) == storeKey(store)) addingAt.value = null
+    }
 
     /** Moves [store] one place earlier, which is where the list arranged by store shows its items. */
     fun moveStoreEarlier(store: String) = changeSettings { withStoreEarlier(store) }
@@ -179,6 +201,8 @@ class CairnViewModel(private val repository: ListRepository, private val server:
     }
 
     companion object {
+        private fun storeShownBy(filter: StoreFilter): String? = (filter as? StoreFilter.At)?.store
+
         // Long enough to keep the state through a rotation.
         private const val STOP_AFTER_MILLIS = 5_000L
 

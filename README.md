@@ -13,7 +13,7 @@ The phone sends the watch the list over the Wearable Data Layer whenever it chan
 * An item is identified by its name, without regard to case or spacing, and where two changes to an item meet, the later one wins.
 * Bought items stay on show after the needed ones, the most recently ticked first, so that a mistaken tick is easy to undo, and they are suggested when a name is typed.
 * An item may have a quantity, a unit, both or neither. Common units, such as grams and cups, are written in one standard form.
-* An item may have a store, picked from a list the phone app's settings keep. The list can be arranged by store, or show one store's items alone, on the phone and the watch.
+* An item may have a store, picked from a list the phone app's settings keep, as it is added or when it is edited. The list can be arranged by store, or show one store's items alone, on the phone and the watch.
 * People sign in with Google. A list is shared by adding a member's email address, and an account can start a list of its own only if the project's owner has invited it.
 
 The apps never write to a table. They call four functions, which `supabase/migrations` defines along with the tables. [docs/data-model.md](docs/data-model.md) describes both.

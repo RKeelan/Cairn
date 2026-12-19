@@ -260,6 +260,91 @@ class CairnViewModelTest {
     }
 
     @Test
+    fun aStorePickedForAddingTakesTheItemsAddedUntilAnotherIsPicked() = test {
+        val phone = device(ADA)
+        assertNull(phone.ready.addingAt)
+
+        phone.addAt("Costco")
+        phone.add("Milk")
+        phone.add("Eggs", amount = Amount(unit = "dozen"))
+        phone.addAt("Walmart")
+        phone.add("Glue")
+        phone.addAt(null)
+        phone.add("Bread")
+
+        assertNull(phone.ready.addingAt)
+        assertEquals(listOf("Costco", "Costco", "Walmart", null), phone.ready.arrangement.needed.map(Item::store))
+        assertEquals("Costco", backend.items("list-1").single { it.key == "eggs" }.store)
+        // Picking where to add shows every item still.
+        assertEquals(StoreFilter.Every, settings.settings.value.shown)
+    }
+
+    @Test
+    fun anItemAddedAgainWithNoStorePickedKeepsItsStore() = test {
+        val phone = device(ADA)
+        phone.addAt("Costco")
+        phone.add("Milk")
+        phone.setTicked("milk", true)
+
+        phone.addAt(null)
+        phone.add("Milk")
+        assertEquals("Costco", phone.ready.list["milk"]?.store)
+
+        phone.setTicked("milk", true)
+        phone.addAt("Walmart")
+        phone.add("Milk")
+        assertEquals("Walmart", phone.ready.list["milk"]?.store)
+    }
+
+    @Test
+    fun showingOneStoresItemsPicksItForAdding() = test {
+        val phone = device(ADA)
+
+        phone.show(StoreFilter.At("Costco"))
+        assertEquals("Costco", phone.ready.addingAt)
+
+        // Another store can be picked while the list shows Costco's items.
+        phone.addAt("Walmart")
+        phone.add("Glue")
+        assertEquals("Walmart", phone.ready.list["glue"]?.store)
+
+        phone.show(StoreFilter.Unassigned)
+        assertNull(phone.ready.addingAt)
+        phone.add("Bread")
+        assertNull(phone.ready.list["bread"]?.store)
+    }
+
+    @Test
+    fun theStoreShownWhenTheAppStartsIsPickedForAdding() = test {
+        settings.set(Settings(shown = StoreFilter.At("Costco")))
+
+        val phone = device(ADA)
+        phone.add("Milk")
+
+        assertEquals("Costco", phone.ready.addingAt)
+        assertEquals("Costco", phone.ready.list["milk"]?.store)
+    }
+
+    @Test
+    fun aStoreTakenOutOfTheSettingsIsNoLongerPickedForAdding() = test {
+        val phone = device(ADA)
+        phone.addAt("Costco")
+
+        phone.removeStore("Dollarama")
+        assertEquals("Costco", phone.ready.addingAt)
+
+        phone.removeStore("costco")
+        assertNull(phone.ready.addingAt)
+    }
+
+    @Test
+    fun aBlankStoreIsNoStore() = test {
+        val phone = device(ADA)
+        phone.addAt("  ")
+        assertNull(phone.ready.addingAt)
+    }
+
+    @Test
     fun theStoresCanBeChangedInTheSettings() = test {
         val phone = device(ADA)
 

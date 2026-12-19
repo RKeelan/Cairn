@@ -107,6 +107,19 @@ data class Settings(val order: Order = Order.OLDEST_FIRST, val stores: List<Stri
         if (current == null || stores.any { storeKey(it) == storeKey(current) }) stores else stores + current
 
     /**
+     * The stores to offer for adding to [list]: those [storeChoices] offers for [current], the one an item on the list was most recently changed at
+     * first, so that the stores in use are the least scrolling away. Stores no item has follow, in the settings' order.
+     */
+    fun storesByUse(list: ShoppingList, current: String? = null): List<String> {
+        val lastUsed = HashMap<String, Long>()
+        for (item in list.items) {
+            val key = item.store?.let(::storeKey) ?: continue
+            lastUsed[key] = maxOf(lastUsed[key] ?: Long.MIN_VALUE, item.changedAt)
+        }
+        return storeChoices(current).sortedByDescending { lastUsed[storeKey(it)] ?: Long.MIN_VALUE }
+    }
+
+    /**
      * The stores to offer for showing [list] by: those in the settings, then any other store an item on the list has, in alphabetical order, so that
      * an item at a store since taken out of the settings can still be found.
      */
