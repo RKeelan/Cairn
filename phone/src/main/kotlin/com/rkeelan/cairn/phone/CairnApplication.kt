@@ -86,7 +86,7 @@ class CairnApplication : Application() {
     private val sessionDrops by lazy { SessionDropLog(File(getExternalFilesDir(null) ?: filesDir, "session-drops.txt")) }
 
     val repository: ListRepository by lazy {
-        val database = Room.databaseBuilder(this, ListDatabase::class.java, "list.db").build()
+        val database = ListDatabase.build(Room.databaseBuilder(this, ListDatabase::class.java, "list.db"))
         ListRepository(RoomListStore(database.lists()), server, onFailure = { Log.w(TAG, "Sync failed", it) })
     }
 

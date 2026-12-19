@@ -8,6 +8,8 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.rkeelan.cairn.core.Item
 import com.rkeelan.cairn.core.ListStore
 import com.rkeelan.cairn.core.Saved
@@ -24,11 +26,13 @@ data class ItemRow(
     val status: Status,
     val addedAt: Long,
     val changedAt: Long,
+    val store: String?,
     val unsent: Boolean,
 ) {
-    constructor(item: Item, unsent: Boolean) : this(item.key, item.name, item.quantity, item.unit, item.status, item.addedAt, item.changedAt, unsent)
+    constructor(item: Item, unsent: Boolean) :
+        this(item.key, item.name, item.quantity, item.unit, item.status, item.addedAt, item.changedAt, item.store, unsent)
 
-    fun item(): Item = Item(key, name, quantity, unit, status, addedAt, changedAt)
+    fun item(): Item = Item(key, name, quantity, unit, status, addedAt, changedAt, store)
 }
 
 /** Which of the server's lists the items are a copy of, if known yet, and the revision the copy was last synced at. There is one row. */
@@ -68,9 +72,19 @@ interface ListDao {
     }
 }
 
-@Database(entities = [ItemRow::class, CopyRow::class], version = 1)
+@Database(entities = [ItemRow::class, CopyRow::class], version = 2)
 abstract class ListDatabase : RoomDatabase() {
     abstract fun lists(): ListDao
+
+    companion object {
+        /** Opens the database in [builder] with every migration it may need. */
+        fun build(builder: RoomDatabase.Builder<ListDatabase>): ListDatabase = builder.addMigrations(ADD_STORES).build()
+
+        /** Version 2 gives each item a store. The items already kept have none. */
+        val ADD_STORES = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE items ADD COLUMN store TEXT")
+        }
+    }
 }
 
 /** The device's copy of the list, kept in a Room database. */

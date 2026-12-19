@@ -5,6 +5,7 @@ import com.rkeelan.cairn.core.Order
 import com.rkeelan.cairn.core.Settings
 import com.rkeelan.cairn.core.ShoppingList
 import com.rkeelan.cairn.core.Status
+import com.rkeelan.cairn.core.StoreFilter
 import com.rkeelan.cairn.link.Tick
 import com.rkeelan.cairn.link.WatchItem
 import org.junit.Assert.assertEquals
@@ -40,6 +41,18 @@ class WatchFeedTest {
 
         assertEquals(listOf("Bread", "Milk"), names(sent.needed))
         assertEquals(listOf("Bread", "Eggs", "Milk"), names(unticked.needed))
+    }
+
+    @Test
+    fun theWatchShowsOnlyTheStoreThePhoneShowsInThePhonesOrder() {
+        val stocked = list.edit("milk", "Milk", Amount.NONE, now = 300, store = "Costco").edit("bread", "Bread", Amount.NONE, now = 301, store = "Loblaws")
+
+        val costco = watchList(stocked, Settings(shown = StoreFilter.At("Costco")))
+        val byStore = watchList(stocked, Settings(order = Order.BY_STORE, stores = listOf("Loblaws", "Costco")))
+
+        assertEquals(listOf("Milk"), names(costco.needed))
+        assertEquals(emptyList<String>(), names(costco.bought))
+        assertEquals(listOf("Bread", "Milk"), names(byStore.needed))
     }
 
     @Test

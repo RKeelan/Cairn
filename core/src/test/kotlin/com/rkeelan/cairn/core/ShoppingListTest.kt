@@ -180,6 +180,53 @@ class ShoppingListTest {
     }
 
     @Test
+    fun anItemCanBeAddedAtAStoreAndAddingItAgainWithoutOneKeepsIt() {
+        val list = ShoppingList().add("Milk", now = 100, store = " Costco ")
+
+        assertEquals("Costco", list["milk"]?.store)
+        assertSame(list, list.add("milk", now = 200))
+        assertSame(list, list.add("milk", now = 200, store = "Costco"))
+        assertEquals("Walmart", list.add("Milk", now = 200, store = "Walmart")["milk"]?.store)
+        assertNull(ShoppingList().add("Milk", now = 100, store = "  ")["milk"]?.store)
+    }
+
+    @Test
+    fun anItemAddedAgainComesBackAtItsStoreUnlessAnotherIsGiven() {
+        val list = ShoppingList().add("Milk", now = 100, store = "Costco").add("Eggs", now = 101, store = "Loblaws")
+            .tick("milk", now = 200).remove("eggs", now = 201)
+
+        assertEquals("Costco", list.add("Milk", now = 300)["milk"]?.store)
+        assertEquals("Walmart", list.add("Eggs", now = 300, store = "Walmart")["eggs"]?.store)
+    }
+
+    @Test
+    fun editingKeepsTheStoreUnlessAnotherOrNoneIsGiven() {
+        val list = ShoppingList().add("Milk", now = 100, store = "Costco")
+
+        assertEquals("Costco", list.edit("milk", "Milk", Amount(2.0, "L"), now = 200)["milk"]?.store)
+        assertEquals("Walmart", list.edit("milk", "Milk", Amount.NONE, now = 200, store = "Walmart")["milk"]?.store)
+        assertNull(list.edit("milk", "Milk", Amount.NONE, now = 200, store = null)["milk"]?.store)
+        assertSame(list, list.edit("milk", "Milk", Amount.NONE, now = 200, store = "Costco"))
+    }
+
+    @Test
+    fun aRenamedItemTakesTheStoreGivenOrKeepsTheOneItBecomes() {
+        val list = ShoppingList().add("Milk", now = 100, store = "Costco").add("Oat milk", now = 101, store = "Loblaws")
+
+        assertEquals("Costco", list.edit("milk", "Whole milk", Amount.NONE, now = 200)["whole milk"]?.store)
+        assertEquals("Loblaws", list.edit("milk", "Oat milk", Amount.NONE, now = 200, store = null)["oat milk"]?.store)
+        assertEquals("Walmart", list.edit("milk", "Oat milk", Amount.NONE, now = 200, store = "Walmart")["oat milk"]?.store)
+    }
+
+    @Test
+    fun aStoreIsTidiedAndCutToItsLongest() {
+        assertEquals("Dollar Tree", storeOf("  Dollar   Tree "))
+        assertEquals(MAX_STORE_LENGTH, storeOf("s".repeat(80))?.length)
+        assertNull(storeOf(" "))
+        assertNull(storeOf(null))
+    }
+
+    @Test
     fun suggestionsAreBoughtItemsWithAWordThatStartsWithWhatWasTyped() {
         val list = shopping("Oat milk", "Milk", "Mlik", "Eggs", "Almond milk")
             .tick("oat milk", now = 200)

@@ -17,6 +17,7 @@ import com.rkeelan.cairn.core.Server
 import com.rkeelan.cairn.core.ServerException
 import com.rkeelan.cairn.core.Settings
 import com.rkeelan.cairn.core.ShoppingList
+import com.rkeelan.cairn.core.StoreFilter
 import com.rkeelan.cairn.core.Sync
 import com.rkeelan.cairn.core.arranged
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,8 +86,11 @@ class CairnViewModel(private val repository: ListRepository, private val server:
         said.value = null
     }
 
-    /** Adds [name], with [amount] if it is not none. */
-    fun add(name: String, amount: Amount = Amount.NONE) = edit { add(name, it, amount) }
+    /** Adds [name], with [amount] if it is not none, at the store the list is showing, if it is showing only one store's items. */
+    fun add(name: String, amount: Amount = Amount.NONE) {
+        val store = (settingsStore.settings.value.shown as? StoreFilter.At)?.store
+        edit { add(name, it, amount, store) }
+    }
 
     fun setTicked(key: String, ticked: Boolean) = edit { if (ticked) tick(key, it) else untick(key, it) }
 
@@ -95,14 +99,27 @@ class CairnViewModel(private val repository: ListRepository, private val server:
     /** Undoes the taking of [taken] off the list. They are the items as they were before. */
     fun restore(taken: List<Item>) = edit { restore(taken, it) }
 
-    fun edit(key: String, name: String, amount: String) = edit { edit(key, name, Amount.parse(amount), it) }
+    /** Gives the needed item with this [key] a new [name], [amount] and [store], which is null for none. */
+    fun edit(key: String, name: String, amount: String, store: String?) = edit { edit(key, name, Amount.parse(amount), it, store) }
 
     /** Shows another page of bought items, as the list is scrolled towards its end. */
     fun showMoreBought() {
         boughtShown.value += Arrangement.BOUGHT_PAGE
     }
 
-    fun setOrder(order: Order) = settingsStore.set(settingsStore.settings.value.copy(order = order))
+    fun setOrder(order: Order) = changeSettings { copy(order = order) }
+
+    /** Shows only the items [filter] lets through, on the phone and the watch. */
+    fun show(filter: StoreFilter) = changeSettings { copy(shown = filter) }
+
+    /** Adds [store] to those an item can be bought at. */
+    fun addStore(store: String) = changeSettings { withStore(store) }
+
+    /** Takes [store] out of those offered for an item. Items already there keep it. */
+    fun removeStore(store: String) = changeSettings { withoutStore(store) }
+
+    /** Moves [store] one place earlier, which is where the list arranged by store shows its items. */
+    fun moveStoreEarlier(store: String) = changeSettings { withStoreEarlier(store) }
 
     fun addMember(email: String) = attempt { repository.addMember(email) }
 
@@ -137,6 +154,8 @@ class CairnViewModel(private val repository: ListRepository, private val server:
             }
         }
     }
+
+    private fun changeSettings(change: Settings.() -> Settings) = settingsStore.set(settingsStore.settings.value.change())
 
     private fun edit(change: ShoppingList.(now: Long) -> ShoppingList) {
         viewModelScope.launch {

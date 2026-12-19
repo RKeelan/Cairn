@@ -25,7 +25,8 @@ enum class Status {
  * [key] identifies the item within its list. It is [keyOf] the name the item was first added with, so two names that differ only in case or spacing
  * are one item. [quantity] and [unit] say how much to buy, and either may be null (see [Amount]). [addedAt] is when the item was last put on the
  * list, and gives the list its order. [changedAt] is when the item last changed in any way, which for a bought item is when it was ticked: where two
- * changes to an item meet, the later one wins. Both are in milliseconds since the epoch.
+ * changes to an item meet, the later one wins. Both are in milliseconds since the epoch. [store] is where the item is bought, one of the stores in
+ * [Settings.stores] as a rule, or null when none is given.
  */
 @Serializable
 data class Item(
@@ -36,6 +37,7 @@ data class Item(
     val status: Status,
     val addedAt: Long,
     val changedAt: Long,
+    val store: String? = null,
 ) {
     /** How much of the item to buy. */
     val amount: Amount get() = Amount(quantity, unit)
@@ -54,6 +56,12 @@ fun tidy(text: String, maxLength: Int = MAX_NAME_LENGTH): String {
     val end = if (spaced[maxLength - 1].isHighSurrogate()) maxLength - 1 else maxLength
     return spaced.substring(0, end).trimEnd()
 }
+
+/** The longest name a store can have, which the database also enforces. */
+const val MAX_STORE_LENGTH = 50
+
+/** [typed] as a store's name, or null if it is blank. */
+fun storeOf(typed: String?): String? = typed?.let { tidy(it, MAX_STORE_LENGTH) }?.takeIf(String::isNotEmpty)
 
 /** What identifies the item called [name]: names that differ only in case or spacing give the same key. */
 fun keyOf(name: String): String = tidy(name).lowercase()
