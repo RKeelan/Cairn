@@ -54,4 +54,91 @@ class ArrangementTest {
         assertTrue(ShoppingList().arranged(Settings()).isEmpty)
         assertTrue(list.remove("eggs", now = 300).remove("apples", now = 301).remove("milk", now = 302).remove("bread", now = 303).arranged(Settings()).isEmpty)
     }
+
+    // Bread at no store, the rest at stores, one of which the settings do not name.
+    private val stocked = ShoppingList()
+        .add("Milk", now = 100, store = "Costco")
+        .add("Bread", now = 101)
+        .add("Glue", now = 102, store = "Michael's")
+        .add("Eggs", now = 103, store = "costco")
+        .add("Yarn", now = 104, store = "Corner shop")
+        .add("Soap", now = 105, store = "Walmart")
+        .tick("soap", now = 200)
+
+    private val stores = Settings(order = Order.BY_STORE, stores = listOf("Michael's", "Costco", "Walmart"))
+
+    @Test
+    fun byStoreTheStoresComeInTheSettingsOrderThenTheOthersThenNone() {
+        val arranged = stocked.arranged(stores)
+
+        assertEquals(listOf("Glue", "Milk", "Eggs", "Yarn", "Bread"), names(arranged.needed))
+        assertEquals(listOf("Michael's", "Costco", "Corner shop", null), arranged.groups.map(StoreGroup::store))
+        assertEquals(listOf("Milk", "Eggs"), names(arranged.groups[1].items))
+        assertTrue(arranged.byStore)
+        assertFalse(stocked.arranged(Settings()).byStore)
+    }
+
+    @Test
+    fun anItemsRowCountsTheStoresHeadingsAboveIt() {
+        val byStore = stocked.arranged(stores)
+        val plain = stocked.arranged(Settings())
+
+        // Michael's, Glue, Costco, Milk, Eggs, Corner shop, Yarn, no store, Bread.
+        assertEquals(4, byStore.rowOf("eggs"))
+        assertEquals(8, byStore.rowOf("bread"))
+        assertEquals(-1, byStore.rowOf("soap"))
+        assertEquals(1, plain.rowOf("bread"))
+        assertEquals(-1, plain.rowOf("soap"))
+    }
+
+    @Test
+    fun aListCanShowOneStoresItemsOrThoseAtNone() {
+        val costco = stocked.arranged(Settings(shown = StoreFilter.At("COSTCO")))
+        val walmart = stocked.arranged(Settings(shown = StoreFilter.At("Walmart")))
+        val none = stocked.arranged(Settings(shown = StoreFilter.Unassigned))
+
+        assertEquals(listOf("Milk", "Eggs"), names(costco.needed))
+        assertEquals(emptyList<String>(), names(costco.bought))
+        assertEquals(listOf("Soap"), names(walmart.bought))
+        assertEquals(listOf("Bread"), names(none.needed))
+        assertEquals(6, stocked.arranged(Settings(shown = StoreFilter.Every)).let { it.needed.size + it.bought.size })
+    }
+
+    @Test
+    fun storesCanBeAddedRemovedAndMovedEarlier() {
+        val settings = Settings(stores = listOf("Costco", "Walmart"))
+
+        assertEquals(listOf("Costco", "Walmart", "Dollar Tree"), settings.withStore(" Dollar  Tree").stores)
+        assertEquals(settings, settings.withStore("costco"))
+        assertEquals(settings, settings.withStore(" "))
+        assertEquals(listOf("Walmart"), settings.withoutStore("COSTCO").stores)
+        assertEquals(listOf("Walmart", "Costco"), settings.withStoreEarlier("walmart").stores)
+        assertEquals(settings, settings.withStoreEarlier("Costco"))
+        assertEquals(settings, settings.withStoreEarlier("Indigo"))
+    }
+
+    @Test
+    fun removingTheStoreTheListShowsShowsEveryItemAgain() {
+        val settings = Settings(stores = listOf("Costco", "Walmart"))
+
+        assertEquals(StoreFilter.Every, settings.copy(shown = StoreFilter.At("Costco")).withoutStore("Costco").shown)
+        assertEquals(StoreFilter.At("Walmart"), settings.copy(shown = StoreFilter.At("Walmart")).withoutStore("Costco").shown)
+        assertEquals(StoreFilter.Unassigned, settings.copy(shown = StoreFilter.Unassigned).withoutStore("Costco").shown)
+    }
+
+    @Test
+    fun anItemsOwnStoreIsOfferedEvenIfTheSettingsNoLongerHaveIt() {
+        val settings = Settings(stores = listOf("Costco", "Walmart"))
+
+        assertEquals(listOf("Costco", "Walmart"), settings.storeChoices())
+        assertEquals(listOf("Costco", "Walmart"), settings.storeChoices("costco"))
+        assertEquals(listOf("Costco", "Walmart", "Corner shop"), settings.storeChoices("Corner shop"))
+        assertEquals(listOf("Costco", "Walmart", "Corner shop", "Michael's"), settings.storesToShow(stocked))
+    }
+
+    @Test
+    fun theSettingsStartWithTheDefaultStores() {
+        assertEquals(DEFAULT_STORES, Settings().stores)
+        assertEquals(DEFAULT_STORES.size, DEFAULT_STORES.map(::storeKey).toSet().size)
+    }
 }

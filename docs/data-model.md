@@ -26,6 +26,7 @@ erDiagram
         text name
         numeric quantity
         text unit
+        text store
         text status
         bigint added_at
         bigint changed_at
@@ -59,6 +60,7 @@ An item is identified by its list and its key. Its row stays when it leaves the 
 * `name` is the name as it was last written, up to 100 characters.
 * `quantity` is how many or how much to buy, a number above zero such as 2 or 0.5, or null when none is given.
 * `unit` is what `quantity` counts, up to 20 characters, or null when there is none. It may be a unit of measure, such as `g`, `lb` or `cup`, or any word for how the item comes, such as `loaves` or `box`. Either may be given without the other: "2 loaves", "3", "a box" and "500 g" are all quantities.
+* `store` is where the item is bought, up to 50 characters, or null when no store is given. The phone app offers the stores its settings list, so that the items at one store name it the same way. An item bought or taken off the list and then added again comes back at the store it had.
 * `status` is one of:
   * `needed`, still to buy;
   * `bought`, ticked off;
@@ -78,7 +80,7 @@ The project's owner keeps this table, from the Supabase dashboard. The API canno
 ## Functions
 
 * `my_lists()` returns the caller's lists, each with its members, the one the apps show first. It makes a list for an invited caller who has none.
-* `sync(list, since, changes)` takes a device's changed items and returns the list's revision, its members, and the items changed since the revision `since`.
+* `sync(list, since, changes)` takes a device's changed items and returns the list's revision, its members, and the items changed since the revision `since`. A change may leave out `quantity` and `unit`, for none, and `store`, which keeps the store the item has, so that an app older than the store, or an agent that knows nothing of stores, cannot take one away.
 * `add_member(list, member)` shares a list with an email address.
 * `remove_member(list, member)` stops sharing a list with an address, which may be the caller's own.
 

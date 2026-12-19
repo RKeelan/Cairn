@@ -80,6 +80,7 @@ private fun SignedIn(state: UiState.Ready, model: CairnViewModel, snackbars: Sna
             onMoreBought = model::showMoreBought,
             onRestore = model::restore,
             onEdit = model::edit,
+            onShow = model::show,
             onMembers = { screen = Screen.MEMBERS },
             onSettings = { screen = Screen.SETTINGS },
         )
@@ -96,7 +97,16 @@ private fun SignedIn(state: UiState.Ready, model: CairnViewModel, snackbars: Sna
             onBack = { screen = Screen.LIST },
         )
 
-        Screen.SETTINGS -> SettingsScreen(state, snackbars, onOrder = model::setOrder, onSignOut = model::signOut, onBack = { screen = Screen.LIST })
+        Screen.SETTINGS -> SettingsScreen(
+            state = state,
+            snackbars = snackbars,
+            onOrder = model::setOrder,
+            onAddStore = model::addStore,
+            onRemoveStore = model::removeStore,
+            onMoveStoreEarlier = model::moveStoreEarlier,
+            onSignOut = model::signOut,
+            onBack = { screen = Screen.LIST },
+        )
     }
 }
 

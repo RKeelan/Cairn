@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -39,8 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.rkeelan.cairn.core.MAX_STORE_LENGTH
 import com.rkeelan.cairn.core.Order
 import com.rkeelan.cairn.phone.R
 import com.rkeelan.cairn.phone.UiState
@@ -132,14 +135,23 @@ private fun AddMemberBar(onAdd: (String) -> Unit) {
     }
 }
 
-/** The order this phone shows the list in, and signing out. */
+/** The order this phone shows the list in, the stores an item can be bought at, and signing out. */
 @Composable
-fun SettingsScreen(state: UiState.Ready, snackbars: SnackbarHostState, onOrder: (Order) -> Unit, onSignOut: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    state: UiState.Ready,
+    snackbars: SnackbarHostState,
+    onOrder: (Order) -> Unit,
+    onAddStore: (String) -> Unit,
+    onRemoveStore: (String) -> Unit,
+    onMoveStoreEarlier: (String) -> Unit,
+    onSignOut: () -> Unit,
+    onBack: () -> Unit,
+) {
     val interactions = LocalInteractions.current
     Scaffold(topBar = { TopBar(stringResource(R.string.settings), onBack) }, snackbarHost = { SnackbarHost(snackbars) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Heading(stringResource(R.string.order))
-            Order.entries.forEach { order ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+            item(key = "order") { Heading(stringResource(R.string.order)) }
+            items(Order.entries, key = { "order:${it.name}" }) { order ->
                 val chosen = order == state.settings.order
                 ListItem(
                     selected = chosen,
@@ -155,14 +167,67 @@ fun SettingsScreen(state: UiState.Ready, snackbars: SnackbarHostState, onOrder: 
                                 Order.OLDEST_FIRST -> R.string.order_oldest_first
                                 Order.NEWEST_FIRST -> R.string.order_newest_first
                                 Order.ALPHABETICAL -> R.string.order_alphabetical
+                                Order.BY_STORE -> R.string.order_by_store
                             },
                         ),
                     )
                 }
             }
-            Heading(stringResource(R.string.account))
-            ListItem { Text(state.email) }
-            OutlinedButton(onClick = onSignOut, modifier = Modifier.padding(horizontal = 16.dp)) { Text(stringResource(R.string.sign_out)) }
+            item(key = "stores") { Heading(stringResource(R.string.stores)) }
+            itemsIndexed(state.settings.stores, key = { _, store -> "store:$store" }) { index, store ->
+                ListItem(
+                    trailingContent = {
+                        Row {
+                            if (index > 0) {
+                                IconButton(onClick = { onMoveStoreEarlier(store) }) {
+                                    Icon(painterResource(R.drawable.ic_arrow_upward), contentDescription = stringResource(R.string.move_earlier, store))
+                                }
+                            }
+                            IconButton(onClick = { onRemoveStore(store) }) {
+                                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.remove_store, store))
+                            }
+                        }
+                    },
+                    modifier = Modifier.animateItem(),
+                ) { Text(store) }
+            }
+            item(key = "add store") { AddStoreField(onAddStore) }
+            item(key = "account") {
+                Column {
+                    Heading(stringResource(R.string.account))
+                    ListItem { Text(state.email) }
+                    OutlinedButton(onClick = onSignOut, modifier = Modifier.padding(horizontal = 16.dp)) { Text(stringResource(R.string.sign_out)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddStoreField(onAdd: (String) -> Unit) {
+    var typed by rememberSaveable { mutableStateOf("") }
+    val add = {
+        if (typed.isNotBlank()) {
+            onAdd(typed)
+            typed = ""
+        }
+    }
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = typed,
+            onValueChange = { typed = it.take(MAX_STORE_LENGTH) },
+            modifier = Modifier.weight(1f),
+            placeholder = { Text(stringResource(R.string.add_store)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+        )
+        FilledIconButton(onClick = add, enabled = typed.isNotBlank()) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.add))
         }
     }
 }

@@ -3,6 +3,7 @@ package com.rkeelan.cairn.phone
 import android.content.Context
 import com.rkeelan.cairn.core.Amount
 import com.rkeelan.cairn.core.Arrangement
+import com.rkeelan.cairn.core.DEFAULT_STORES
 import com.rkeelan.cairn.core.FakeBackend
 import com.rkeelan.cairn.core.FakeServer
 import com.rkeelan.cairn.core.Item
@@ -12,6 +13,7 @@ import com.rkeelan.cairn.core.Order
 import com.rkeelan.cairn.core.Problem
 import com.rkeelan.cairn.core.Settings
 import com.rkeelan.cairn.core.Status
+import com.rkeelan.cairn.core.StoreFilter
 import com.rkeelan.cairn.core.Sync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -193,7 +195,7 @@ class CairnViewModelTest {
 
         phone.setTicked("eggs", false)
         phone.setTicked("bread", true)
-        phone.edit("milk", "Oat milk", "1 litre")
+        phone.edit("milk", "Oat milk", "1 litre", store = null)
         assertEquals(listOf("Oat milk", "Eggs"), phone.items())
         assertEquals("1 L", phone.ready.list["oat milk"]?.amount.toString())
 
@@ -222,6 +224,52 @@ class CairnViewModelTest {
         assertEquals(listOf("Apples", "Milk"), tablet.items())
         assertEquals(Settings(Order.NEWEST_FIRST), tablet.ready.settings)
         assertEquals(Settings(Order.NEWEST_FIRST), settings.settings.value)
+    }
+
+    @Test
+    fun anItemsStoreIsChosenWhenItIsEditedAndReachesTheServer() = test {
+        val phone = device(ADA)
+        phone.add("Milk")
+
+        phone.edit("milk", "Milk", "2 L", store = "Costco")
+        assertEquals("Costco", phone.ready.list["milk"]?.store)
+        assertEquals("Costco", backend.items("list-1").single().store)
+
+        phone.edit("milk", "Milk", "2 L", store = null)
+        assertNull(backend.items("list-1").single().store)
+    }
+
+    @Test
+    fun aListShowingOneStoreShowsOnlyItsItemsAndAddsThere() = test {
+        val phone = device(ADA)
+        phone.add("Glue")
+        phone.add("Milk")
+        phone.edit("milk", "Milk", "", store = "Costco")
+
+        phone.show(StoreFilter.At("Costco"))
+        phone.add("Eggs")
+
+        assertEquals(listOf("Milk", "Eggs"), phone.items())
+        assertEquals("Costco", backend.items("list-1").single { it.key == "eggs" }.store)
+        assertEquals(StoreFilter.At("Costco"), settings.settings.value.shown)
+
+        phone.show(StoreFilter.Every)
+        phone.setOrder(Order.BY_STORE)
+        assertEquals(listOf("Milk", "Eggs", "Glue"), phone.items())
+        assertEquals(listOf("Costco", null), phone.ready.arrangement.groups.map { it.store })
+    }
+
+    @Test
+    fun theStoresCanBeChangedInTheSettings() = test {
+        val phone = device(ADA)
+
+        phone.addStore("Corner shop")
+        phone.moveStoreEarlier("Corner shop")
+        phone.removeStore("Dollarama")
+
+        val expected = DEFAULT_STORES.drop(1).dropLast(1) + "Corner shop" + DEFAULT_STORES.last()
+        assertEquals(expected, phone.ready.settings.stores)
+        assertEquals(expected, settings.settings.value.stores)
     }
 
     @Test

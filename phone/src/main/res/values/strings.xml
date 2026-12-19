@@ -6,6 +6,7 @@
     <string name="nothing_to_buy">Empty</string>
     <string name="bought">Bought</string>
     <string name="add_item">Add item</string>
+    <string name="add_item_at">Add item at %s</string>
     <string name="add">Add</string>
     <string name="remove">Remove</string>
     <string name="edit">Edit</string>
@@ -18,6 +19,9 @@
     <string name="edit_item">Edit item</string>
     <string name="name">Name</string>
     <string name="amount">Amount</string>
+    <string name="store">Store</string>
+    <string name="no_store">No store</string>
+    <string name="all_stores">All stores</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
 
@@ -41,6 +45,11 @@
     <string name="order_oldest_first">Oldest first</string>
     <string name="order_newest_first">Newest first</string>
     <string name="order_alphabetical">A to Z</string>
+    <string name="order_by_store">By store</string>
+    <string name="stores">Stores</string>
+    <string name="add_store">Add a store</string>
+    <string name="move_earlier">Move %s up</string>
+    <string name="remove_store">Remove %s</string>
     <string name="account">Account</string>
     <string name="sign_out">Sign out</string>
 

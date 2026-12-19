@@ -3,6 +3,7 @@ package com.rkeelan.cairn.core
 import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -12,6 +13,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +94,53 @@ class SupabaseServerIntegrationTest {
         val reply = owner.sync(list.id, since = 0, changes = listOf(salt, flour, eggs, limes))
 
         assertTrue(reply.items.containsAll(listOf(salt, flour, eggs, limes)))
+    }
+
+    @Test
+    fun anItemsStoreIsExchangedAndCanBeTakenAway() = runBlocking {
+        val owner = signedIn(OWNER)
+        val list = owner.lists().first()
+        val glue = item("glue", changedAt = 1_600).copy(store = "Craft store")
+
+        val given = owner.sync(list.id, since = 0, changes = listOf(glue))
+        val taken = owner.sync(list.id, since = given.revision, changes = listOf(glue.copy(store = null, changedAt = 1_601)))
+
+        assertTrue(glue in given.items)
+        assertEquals(listOf(glue.copy(store = null, changedAt = 1_601)), taken.items)
+    }
+
+    @Test
+    fun aChangeWithoutAStoreKeepsTheOneTheItemHas() = runBlocking {
+        val owner = signedIn(OWNER)
+        val list = owner.lists().first()
+        val tape = item("tape", changedAt = 1_700).copy(store = "Craft store")
+        val start = owner.sync(list.id, since = 0, changes = listOf(tape)).revision
+
+        // As an app older than stores sends a change: with no store in it at all.
+        owner.client.postgrest.rpc(
+            "sync",
+            buildJsonObject {
+                put("list", list.id)
+                put("since", start)
+                put(
+                    "changes",
+                    buildJsonArray {
+                        addJsonObject {
+                            put("key", tape.key)
+                            put("name", tape.name)
+                            put("status", "bought")
+                            put("addedAt", tape.addedAt)
+                            put("changedAt", 1_701)
+                        }
+                    },
+                )
+            },
+        )
+
+        assertEquals(
+            listOf(tape.copy(quantity = null, unit = null, status = Status.BOUGHT, changedAt = 1_701)),
+            owner.sync(list.id, since = start, changes = emptyList()).items,
+        )
     }
 
     @Test

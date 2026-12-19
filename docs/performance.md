@@ -23,7 +23,7 @@ I Cairn   : interaction tick 12.3 ms
 
 These taps are timed:
 
-* In the phone app, ticking an item off or back on (`tick`), adding an item with the add button or a suggestion (`add`), choosing the list's order in the settings (`order`), and going back to the list from the members or settings screen (`back`).
+* In the phone app, ticking an item off or back on (`tick`), adding an item with the add button or a suggestion (`add`), choosing the list's order in the settings (`order`), choosing which store's items the list shows (`store`), and going back to the list from the members or settings screen (`back`).
 * In the watch app, ticking an item off or back on (`tick`).
 
 Taps in dialogs and menus, long presses and keys are not timed and log nothing; the comments on `InteractionTimer` in `:link` say why. A timed action started without a touch, as by a screen reader, logs `untimed` in place of a time.

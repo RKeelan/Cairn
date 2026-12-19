@@ -31,19 +31,22 @@ class ShoppingList private constructor(
     operator fun get(key: String): Item? = byKey[key]
 
     /**
-     * Puts [name] on the list as an item still to buy. An item already needed takes [amount] if one is given, so adding the same name twice is the
-     * same as adding it once. A blank name adds nothing.
+     * Puts [name] on the list as an item still to buy. An item already needed takes [amount] and [store] if they are given, so adding the same name
+     * twice is the same as adding it once. An item bought or taken off before comes back at the store it had, unless [store] says otherwise. A blank
+     * name adds nothing.
      */
-    fun add(name: String, now: Long, amount: Amount = Amount.NONE): ShoppingList {
+    fun add(name: String, now: Long, amount: Amount = Amount.NONE, store: String? = null): ShoppingList {
         val tidied = tidy(name)
         if (tidied.isEmpty()) return this
         val key = keyOf(tidied)
         val existing = byKey[key]
         val at = stamp(now)
+        val where = storeOf(store)
         return if (existing?.status == Status.NEEDED) {
-            if (amount.isNone || amount == existing.amount) this else changed(existing.with(amount).copy(changedAt = at))
+            val wanted = existing.with(if (amount.isNone) existing.amount else amount).copy(store = where ?: existing.store)
+            if (wanted == existing) this else changed(wanted.copy(changedAt = at))
         } else {
-            changed(Item(key, tidied, amount.quantity, amount.unit, Status.NEEDED, addedAt = at, changedAt = at))
+            changed(Item(key, tidied, amount.quantity, amount.unit, Status.NEEDED, addedAt = at, changedAt = at, store = where ?: existing?.store))
         }
     }
 
@@ -76,22 +79,24 @@ class ShoppingList private constructor(
     }
 
     /**
-     * Gives the needed item with this [key] a new [name] and [amount]. A name that makes it a different item takes the old item off the list and puts
-     * the new one in its place; if that item is already needed, the two become one. A blank name changes nothing.
+     * Gives the needed item with this [key] a new [name], [amount] and [store], which is the one it has unless another is given. A name that makes it
+     * a different item takes the old item off the list and puts the new one in its place; if that item is already needed, the two become one. A
+     * blank name changes nothing.
      */
-    fun edit(key: String, name: String, amount: Amount, now: Long): ShoppingList {
+    fun edit(key: String, name: String, amount: Amount, now: Long, store: String? = this[key]?.store): ShoppingList {
         val item = byKey[key]?.takeIf { it.status == Status.NEEDED } ?: return this
         val tidied = tidy(name)
         if (tidied.isEmpty()) return this
         val at = stamp(now)
+        val where = storeOf(store)
         val newKey = keyOf(tidied)
         if (newKey == key) {
-            val wanted = item.copy(name = tidied).with(amount)
+            val wanted = item.copy(name = tidied, store = where).with(amount)
             return if (wanted == item) this else changed(wanted.copy(changedAt = at))
         }
         val there = byKey[newKey]?.takeIf { it.status == Status.NEEDED }
-        val renamed = there?.with(if (amount.isNone) there.amount else amount)?.copy(changedAt = at)
-            ?: Item(newKey, tidied, amount.quantity, amount.unit, Status.NEEDED, addedAt = item.addedAt, changedAt = at)
+        val renamed = there?.with(if (amount.isNone) there.amount else amount)?.copy(store = where ?: there.store, changedAt = at)
+            ?: Item(newKey, tidied, amount.quantity, amount.unit, Status.NEEDED, addedAt = item.addedAt, changedAt = at, store = where)
         return changed(listOf(item.copy(status = Status.REMOVED, changedAt = at), renamed))
     }
 

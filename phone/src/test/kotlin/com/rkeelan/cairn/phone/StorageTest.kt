@@ -8,9 +8,12 @@ import com.rkeelan.cairn.core.Order
 import com.rkeelan.cairn.core.Saved
 import com.rkeelan.cairn.core.Settings
 import com.rkeelan.cairn.core.ShoppingList
+import com.rkeelan.cairn.core.Status
+import com.rkeelan.cairn.core.StoreFilter
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,6 +48,45 @@ class StorageTest {
     }
 
     @Test
+    fun anItemsStoreIsKept() = runTest {
+        val list = ShoppingList().add("Milk", now = 100, store = "Costco").add("Eggs", now = 101)
+        store.save("list-1", list, list.changedSince(ShoppingList()))
+
+        assertEquals("Costco", store.load().list["milk"]?.store)
+        assertNull(store.load().list["eggs"]?.store)
+    }
+
+    @Test
+    fun itemsKeptBeforeStoresComeThroughTheMigrationWithNone() = runTest {
+        val name = "migrated.db"
+        context.deleteDatabase(name)
+        // A database as version 1 of the app left it, with Room's record of the schema it was made with.
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { old ->
+            old.execSQL(
+                "CREATE TABLE items (`key` TEXT NOT NULL, `name` TEXT NOT NULL, `quantity` REAL, `unit` TEXT, `status` TEXT NOT NULL, " +
+                    "`addedAt` INTEGER NOT NULL, `changedAt` INTEGER NOT NULL, `unsent` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+            )
+            old.execSQL("CREATE TABLE copy (`listId` TEXT, `revision` INTEGER NOT NULL, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+            old.execSQL("CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            old.execSQL("INSERT INTO room_master_table (id,identity_hash) VALUES(42, 'd87523f9f82d3f81a49a8e4ab1849ed6')")
+            old.execSQL("INSERT INTO items VALUES ('milk', 'Milk', 2.0, 'L', 'NEEDED', 100, 100, 1)")
+            old.execSQL("INSERT INTO copy VALUES ('list-1', 7, 0)")
+            old.version = 1
+        }
+
+        val migrated = ListDatabase.build(Room.databaseBuilder(context, ListDatabase::class.java, name).allowMainThreadQueries())
+        try {
+            val saved = RoomListStore(migrated.lists()).load()
+            assertEquals("list-1", saved.listId)
+            assertEquals(Item("milk", "Milk", 2.0, "L", Status.NEEDED, addedAt = 100, changedAt = 100), saved.list["milk"])
+            assertEquals(setOf("milk"), saved.list.unsent)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun onlyTheRowsGivenAreWritten() = runTest {
         val list = ShoppingList().add("Milk", now = 100).add("Eggs", now = 101)
         store.save("list-1", list, list.changedSince(ShoppingList()))
@@ -75,6 +117,22 @@ class StorageTest {
 
         assertEquals(Settings(Order.ALPHABETICAL), settings.settings.value)
         assertEquals(Settings(Order.ALPHABETICAL), SettingsStore(preferences).settings.value)
+    }
+
+    @Test
+    fun theStoresAndWhichTheListShowsAreKeptBetweenRuns() {
+        val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val settings = SettingsStore(preferences)
+
+        val atCostco = Settings(order = Order.BY_STORE, stores = listOf("Costco", "Dollar Tree"), shown = StoreFilter.At("Costco"))
+        settings.set(atCostco)
+        assertEquals(atCostco, SettingsStore(preferences).settings.value)
+
+        settings.set(atCostco.copy(stores = emptyList(), shown = StoreFilter.Unassigned))
+        assertEquals(atCostco.copy(stores = emptyList(), shown = StoreFilter.Unassigned), SettingsStore(preferences).settings.value)
+
+        settings.set(atCostco.copy(shown = StoreFilter.Every))
+        assertEquals(atCostco.copy(shown = StoreFilter.Every), SettingsStore(preferences).settings.value)
     }
 
     @Test
