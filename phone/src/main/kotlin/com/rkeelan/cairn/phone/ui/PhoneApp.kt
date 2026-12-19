@@ -81,6 +81,7 @@ private fun SignedIn(state: UiState.Ready, model: CairnViewModel, snackbars: Sna
             onRestore = model::restore,
             onEdit = model::edit,
             onShow = model::show,
+            onAddAt = model::addAt,
             onMembers = { screen = Screen.MEMBERS },
             onSettings = { screen = Screen.SETTINGS },
         )

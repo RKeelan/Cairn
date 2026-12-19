@@ -141,4 +141,22 @@ class ArrangementTest {
         assertEquals(DEFAULT_STORES, Settings().stores)
         assertEquals(DEFAULT_STORES.size, DEFAULT_STORES.map(::storeKey).toSet().size)
     }
+
+    @Test
+    fun theStoresToAddAtComeInOrderOfUseThenInTheSettingsOrder() {
+        val settings = Settings(stores = listOf("Costco", "Walmart", "Loblaws", "Indigo"))
+        val used = ShoppingList()
+            .add("Milk", now = 100, store = "Loblaws")
+            .add("Glue", now = 101, store = "walmart")
+            .add("Eggs", now = 102, store = "Loblaws")
+            .add("Book", now = 103, store = "Corner shop")
+
+        assertEquals(listOf("Costco", "Walmart", "Loblaws", "Indigo"), settings.storesByUse(ShoppingList()))
+        assertEquals(listOf("Loblaws", "Walmart", "Costco", "Indigo"), settings.storesByUse(used))
+        // A store is used again when an item there is ticked off.
+        assertEquals(listOf("Walmart", "Loblaws", "Costco", "Indigo"), settings.storesByUse(used.tick("glue", now = 200)))
+        // A store the settings don't name is offered only while it is picked.
+        assertEquals(listOf("Corner shop", "Loblaws", "Walmart", "Costco", "Indigo"), settings.storesByUse(used, current = "Corner shop"))
+        assertEquals(listOf("Loblaws", "Walmart", "Costco", "Indigo", "Bakery"), settings.storesByUse(used, current = "Bakery"))
+    }
 }
