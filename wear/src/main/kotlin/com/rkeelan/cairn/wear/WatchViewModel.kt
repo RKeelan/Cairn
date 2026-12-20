@@ -33,7 +33,14 @@ sealed interface WatchState {
     data object NoList : WatchState
 
     /** The [needed] items, then up to as many [bought] ones as have been asked for, and whether there are [moreBought]. */
-    data class Ready(val needed: List<WatchItem>, val bought: List<WatchItem>, val moreBought: Boolean) : WatchState {
+    data class Ready(
+        val needed: List<WatchItem>,
+        val bought: List<WatchItem>,
+        val moreBought: Boolean,
+        val activeListId: String? = null,
+        val listName: String? = null,
+        val choices: List<ListChoice> = emptyList(),
+    ) : WatchState {
         val isEmpty: Boolean get() = needed.isEmpty() && bought.isEmpty()
 
         /** The rows of the list, top to bottom: the needed items, then a heading and the bought items, then a place that asks for more of them. */
@@ -50,6 +57,8 @@ sealed interface WatchState {
     }
 }
 
+data class ListChoice(val id: String, val name: String)
+
 /** A row of the watch's list. */
 sealed interface WatchRow {
     data class Item(val item: WatchItem) : WatchRow
@@ -64,21 +73,36 @@ sealed interface WatchRow {
  * The state behind the watch's one screen. [received] is what the Data Layer holds: the list as the phone last sent it, and the ticks on their way
  * to it. [send] sends a tick. A tick shows at once, and stays shown until the list from the phone shows it.
  */
-class WatchViewModel(received: Flow<Received>, private val send: suspend (Tick) -> Unit, private val clock: () -> Long = System::currentTimeMillis) :
-    ViewModel() {
+class WatchViewModel(
+    received: Flow<Received>,
+    private val send: suspend (Tick) -> Unit,
+    private val clock: () -> Long = System::currentTimeMillis,
+    initialListId: String? = null,
+    private val saveListId: (String) -> Unit = {},
+) : ViewModel() {
     private val waiting = MutableStateFlow(WaitingTicks())
     private val boughtShown = MutableStateFlow(BOUGHT_PAGE)
     private val latest = MutableStateFlow<WatchList?>(null)
+    private val selectedId = MutableStateFlow(initialListId)
 
-    val state: StateFlow<WatchState> = combine(received, waiting, boughtShown) { received, _, shown ->
+    val state: StateFlow<WatchState> = combine(received, waiting, boughtShown, selectedId) { received, _, shown, selected ->
         // Lets go of the ticks the phone's list now shows. It works on the ticks as they are now, rather than as combine last saw them, so that
         // a tap made in between keeps its tick. Should that change them, this runs once more, and changes nothing.
         val stillWaiting = waiting.updateAndGet { it.after(received) }
-        val list = received.list?.with(stillWaiting.ticks)
+        val catalogue = received.list
+        val list = catalogue?.selected(selected)?.with(stillWaiting.ticks)
         latest.value = list
         when (list) {
             null -> WatchState.NoList
-            else -> WatchState.Ready(list.needed, list.bought.take(shown), list.bought.size > shown)
+
+            else -> {
+                val choices = (listOf(catalogue) + catalogue.otherLists).mapNotNull {
+                    val id = it.id ?: return@mapNotNull null
+                    val name = it.name ?: return@mapNotNull null
+                    ListChoice(id, name)
+                }.sortedWith(compareBy(ListChoice::name, ListChoice::id))
+                WatchState.Ready(list.needed, list.bought.take(shown), list.bought.size > shown, list.id, list.name, choices)
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), WatchState.Starting)
 
@@ -102,6 +126,12 @@ class WatchViewModel(received: Flow<Received>, private val send: suspend (Tick) 
         }
     }
 
+    fun selectList(id: String) {
+        selectedId.value = id
+        boughtShown.value = BOUGHT_PAGE
+        saveListId(id)
+    }
+
     /** Shows another page of bought items, as the list is scrolled towards its end. */
     fun showMoreBought() {
         boughtShown.value += BOUGHT_PAGE
@@ -120,7 +150,8 @@ class WatchViewModel(received: Flow<Received>, private val send: suspend (Tick) 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val context = this[APPLICATION_KEY]!!
-                WatchViewModel(Link.list(context), send = { Link.sendTick(context, it) })
+                val selection = WatchSelection(context)
+                WatchViewModel(Link.list(context), send = { Link.sendTick(context, it) }, initialListId = selection.id, saveListId = selection::set)
             }
         }
     }

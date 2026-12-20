@@ -61,6 +61,32 @@ class WatchViewModelTest {
         WatchItem(name.lowercase(), name, bought = bought, rank = rank, changedAt = changedAt)
 
     @Test
+    fun aWatchCanKeepItsOwnSelectionAndTicksWhenThePhoneSwitchesLists() = runTest {
+        val groceries = WatchList(listOf(item("Milk", 0).copy(key = " groceries/milk")), id = "groceries", name = "Groceries")
+        val hardware = WatchList(listOf(item("Tape", 0).copy(key = " hardware/tape")), id = "hardware", name = "Hardware")
+        phoneSends(groceries.copy(otherLists = listOf(hardware)))
+        var remembered: String? = null
+        val watch = WatchViewModel(dataLayer, send = { sent += it }, clock = { 1_000 }, saveListId = { remembered = it })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { watch.state.collect { } }
+
+        watch.selectList("hardware")
+        watch.setBought(" hardware/tape", true)
+        assertEquals("hardware", remembered)
+        assertEquals(listOf(" hardware/tape"), sent.map(Tick::key))
+        assertEquals(listOf("Tape"), names(watch.ready.bought))
+
+        phoneSends(hardware.copy(otherLists = listOf(groceries)))
+        assertEquals(listOf("Tape"), names(watch.ready.bought))
+
+        val restarted = WatchViewModel(dataLayer, send = {}, initialListId = remembered)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { restarted.state.collect { } }
+        phoneSends(groceries.copy(otherLists = listOf(hardware)))
+        assertEquals("hardware", restarted.ready.activeListId)
+        phoneSends(groceries)
+        assertEquals("groceries", restarted.ready.activeListId)
+    }
+
+    @Test
     fun withNoListFromThePhoneTheWatchSaysSo() = runTest {
         val watch = watch()
 

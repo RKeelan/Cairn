@@ -10,6 +10,6 @@ import com.rkeelan.cairn.link.Link
  */
 class SyncService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
-        if (event.path == Link.SYNC) (application as CairnApplication).sync.request()
+        if (event.path == Link.SYNC) (application as CairnApplication).sync.request(findList = true)
     }
 }

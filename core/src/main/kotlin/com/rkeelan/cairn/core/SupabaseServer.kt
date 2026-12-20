@@ -146,6 +146,14 @@ class SupabaseServer(url: String, key: String, rememberSession: Boolean = true, 
 
     override suspend fun lists(): List<RemoteList> = calling { client.postgrest.rpc("my_lists").decodeList<RemoteList>() }
 
+    override suspend fun createList(id: String, name: String): RemoteList = calling {
+        val parameters = buildJsonObject {
+            put("list_id", id)
+            put("list_name", name)
+        }
+        client.postgrest.rpc("create_list", parameters).decodeList<RemoteList>().single()
+    }
+
     override suspend fun sync(listId: String, since: Long, changes: List<Item>): SyncReply = calling {
         val parameters = buildJsonObject {
             put("list", listId)

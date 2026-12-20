@@ -26,7 +26,10 @@ class TileService : Material3TileService(allowDynamicTheme = false, defaultColor
     }
 
     private suspend fun readList(): WatchList? = try {
-        withTimeoutOrNull(READ_TIMEOUT_MILLIS) { Link.list(this@TileService).first().shown }
+        withTimeoutOrNull(READ_TIMEOUT_MILLIS) {
+            val received = Link.list(this@TileService).first()
+            received.list?.selected(WatchSelection(this@TileService).id)?.with(received.ticks)
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

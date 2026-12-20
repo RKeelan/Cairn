@@ -32,8 +32,11 @@ interface Server {
     /** Signs in with an email address and a password, which only a server for development accepts. */
     suspend fun signInWithPassword(email: String, password: String)
 
-    /** The account's lists. The apps show the first. An account that belongs to no list is given one, if it has been invited. */
+    /** The account's lists, with the default first. An account that belongs to no list is given one, if it has been invited. */
     suspend fun lists(): List<RemoteList>
+
+    /** Creates a list with a client-generated ID, so repeating the request is safe. */
+    suspend fun createList(id: String, name: String): RemoteList
 
     /** Sends [changes] to the list and returns what changed there after revision [since]. */
     suspend fun sync(listId: String, since: Long, changes: List<Item>): SyncReply

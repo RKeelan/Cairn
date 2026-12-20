@@ -6,6 +6,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
@@ -31,7 +32,7 @@ class Sync(
     init {
         scope.launch {
             for (request in requests) {
-                if (server.account.value !is Account.SignedIn) continue
+                if (server.account.first { it != Account.Unknown } !is Account.SignedIn) continue
                 val synced = repository.sync(findList = findList.getAndSet(false))
                 if (!synced && repository.problem.value == Problem.OFFLINE) whenOffline()
             }
@@ -58,7 +59,7 @@ class Sync(
                 }
                 while (true) {
                     delay(every)
-                    request()
+                    request(findList = true)
                 }
             }
         }

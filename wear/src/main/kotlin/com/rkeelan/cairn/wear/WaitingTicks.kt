@@ -28,13 +28,14 @@ data class WaitingTicks(private val waiting: Map<String, Waiting> = emptyMap()) 
      * changing the item, since the item was already as the tick marks it, is let go once its data item is gone.
      */
     fun after(received: Received): WaitingTicks {
+        if (waiting.isEmpty() && received.ticks.isEmpty()) return this
         val joined = waiting.toMutableMap()
         for (tick in received.ticks) {
             val known = joined[tick.key]
             if (known == null || tick.at > known.tick.at || tick == known.tick) joined[tick.key] = Waiting(tick, seen = true)
         }
         val list = received.list ?: return WaitingTicks(joined)
-        val items = list.items.associateBy(WatchItem::key)
+        val items = (list.items + list.otherLists.flatMap { it.items }).associateBy(WatchItem::key)
         val kept = joined.filterValues { (tick, seen) ->
             val item = items[tick.key]
             val taken = seen && tick !in received.ticks

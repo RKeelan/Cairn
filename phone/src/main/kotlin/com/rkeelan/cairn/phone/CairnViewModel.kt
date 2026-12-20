@@ -13,6 +13,7 @@ import com.rkeelan.cairn.core.Item
 import com.rkeelan.cairn.core.ListRepository
 import com.rkeelan.cairn.core.Order
 import com.rkeelan.cairn.core.Problem
+import com.rkeelan.cairn.core.RemoteList
 import com.rkeelan.cairn.core.Server
 import com.rkeelan.cairn.core.ServerException
 import com.rkeelan.cairn.core.Settings
@@ -27,8 +28,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /** What the app shows. */
 sealed interface UiState {
@@ -53,11 +57,13 @@ sealed interface UiState {
         val members: List<String>,
         val problem: Problem?,
         val addingAt: String? = null,
+        val listId: String? = null,
+        val lists: List<RemoteList> = emptyList(),
     ) : UiState
 }
 
 /** Something that went wrong, for a screen to say once. */
-enum class Notice { SIGN_IN_FAILED, NO_CONNECTION, NOT_AN_EMAIL, FAILED }
+enum class Notice { SIGN_IN_FAILED, NO_CONNECTION, NOT_AN_EMAIL, CREATE_NOT_ALLOWED, FAILED }
 
 /** The state behind every screen, and what the screens can do to it. */
 class CairnViewModel(private val repository: ListRepository, private val server: Server, private val settingsStore: SettingsStore, private val sync: Sync) :
@@ -69,23 +75,47 @@ class CairnViewModel(private val repository: ListRepository, private val server:
     // The store items are added at, which starts as the one store whose items the list shows, if it shows only one's.
     private val addingAt = MutableStateFlow(storeShownBy(settingsStore.settings.value.shown))
 
-    private class Sharing(val listId: String?, val members: List<String>, val problem: Problem?, val signingIn: Boolean, val boughtShown: Int)
+    private data class Creation(val email: String, val title: String, val id: String)
 
-    private val sharing = combine(repository.listId, repository.members, repository.problem, signingIn, boughtShown, ::Sharing)
+    private var pendingCreation: Creation? = null
+    private val makingList = MutableStateFlow(false)
+    val creating: StateFlow<Boolean> = makingList.asStateFlow()
+    private val createFailed = MutableStateFlow<Notice?>(null)
+    val creationError: StateFlow<Notice?> = createFailed.asStateFlow()
 
-    val state: StateFlow<UiState> =
-        combine(server.account, repository.list, settingsStore.settings, sharing, addingAt) { account, list, settings, sharing, adding ->
-            fun ready(email: String) =
-                UiState.Ready(email, list, list.arranged(settings, sharing.boughtShown), settings, sharing.members, sharing.problem, adding)
-            when (account) {
-                // A device with a copy of a list was signed in when it last ran, so it shows the copy without waiting for the session.
-                Account.Unknown -> if (sharing.listId != null) ready(email = "") else UiState.Starting
+    private class Status(val problem: Problem?, val signingIn: Boolean, val boughtShown: Int, val addingAt: String?)
 
-                Account.SignedOut -> UiState.SignedOut(sharing.signingIn)
+    private val status = combine(repository.problem, signingIn, boughtShown, addingAt, ::Status)
 
-                is Account.SignedIn -> if (sharing.problem == Problem.NOT_INVITED) UiState.NotInvited(account.email) else ready(account.email)
+    private val active = repository.cache.map { it.copy(copies = mapOf(it.activeId to it.active)) }.distinctUntilChanged()
+
+    val state: StateFlow<UiState> = combine(server.account, active, settingsStore.settings, status) { account, cache, settings, status ->
+        fun ready(email: String): UiState.Ready {
+            val list = cache.active
+            return UiState.Ready(
+                email,
+                list,
+                list.arranged(settings, status.boughtShown),
+                settings,
+                cache.members,
+                status.problem,
+                status.addingAt,
+                cache.activeId,
+                cache.lists,
+            )
+        }
+        when (account) {
+            Account.Unknown -> if (cache.activeId != null) ready(email = "") else UiState.Starting
+
+            Account.SignedOut -> UiState.SignedOut(status.signingIn)
+
+            is Account.SignedIn -> when {
+                cache.email != null && cache.email != account.email -> UiState.Starting
+                status.problem == Problem.NOT_INVITED -> UiState.NotInvited(account.email)
+                else -> ready(account.email)
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), UiState.Starting)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), UiState.Starting)
 
     /** What went wrong most recently, until [dismissNotice]. */
     val notice: StateFlow<Notice?> = said.asStateFlow()
@@ -143,9 +173,53 @@ class CairnViewModel(private val repository: ListRepository, private val server:
     /** Moves [store] one place earlier, which is where the list arranged by store shows its items. */
     fun moveStoreEarlier(store: String) = changeSettings { withStoreEarlier(store) }
 
-    fun addMember(email: String) = attempt { repository.addMember(email) }
+    fun selectList(id: String) {
+        boughtShown.value = Arrangement.BOUGHT_PAGE
+        viewModelScope.launch {
+            repository.select(id)
+            sync.request()
+        }
+    }
 
-    fun removeMember(email: String) = attempt { repository.removeMember(email) }
+    fun clearCreationError() {
+        createFailed.value = null
+    }
+
+    fun createList(name: String) {
+        val account = server.account.value as? Account.SignedIn ?: return
+        val title = name.trim()
+        if (title.isEmpty() || makingList.value) return
+        val request = pendingCreation?.takeIf { it.email == account.email && it.title == title }
+            ?: Creation(account.email, title, UUID.randomUUID().toString())
+        pendingCreation = request
+        createFailed.value = null
+        makingList.value = true
+        viewModelScope.launch {
+            try {
+                repository.create(request.id, title)
+                pendingCreation = null
+                boughtShown.value = Arrangement.BOUGHT_PAGE
+            } catch (e: ServerException) {
+                createFailed.value = when (e) {
+                    is ServerException.Unreachable -> Notice.NO_CONNECTION
+                    is ServerException.NotInvited -> Notice.CREATE_NOT_ALLOWED
+                    else -> Notice.FAILED
+                }
+            } finally {
+                makingList.value = false
+            }
+        }
+    }
+
+    fun addMember(email: String) {
+        val id = (state.value as? UiState.Ready)?.listId ?: return
+        attempt { repository.addMember(email, id) }
+    }
+
+    fun removeMember(email: String) {
+        val id = (state.value as? UiState.Ready)?.listId ?: return
+        attempt { repository.removeMember(email, id) }
+    }
 
     /** Asks the server again, as after an account has been invited. */
     fun refresh() = sync.request(findList = true)
@@ -180,8 +254,9 @@ class CairnViewModel(private val repository: ListRepository, private val server:
     private fun changeSettings(change: Settings.() -> Settings) = settingsStore.set(settingsStore.settings.value.change())
 
     private fun edit(change: ShoppingList.(now: Long) -> ShoppingList) {
+        val shown = state.value as? UiState.Ready ?: return
         viewModelScope.launch {
-            repository.edit(change)
+            if (shown.listId == null) repository.edit(change) else repository.editList(shown.listId, change)
             sync.request()
         }
     }

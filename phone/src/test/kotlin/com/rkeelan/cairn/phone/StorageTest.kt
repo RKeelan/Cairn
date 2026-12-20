@@ -3,9 +3,9 @@ package com.rkeelan.cairn.phone
 import android.content.Context
 import androidx.room.Room
 import com.rkeelan.cairn.core.Amount
+import com.rkeelan.cairn.core.CachedLists
 import com.rkeelan.cairn.core.Item
 import com.rkeelan.cairn.core.Order
-import com.rkeelan.cairn.core.Saved
 import com.rkeelan.cairn.core.Settings
 import com.rkeelan.cairn.core.ShoppingList
 import com.rkeelan.cairn.core.Status
@@ -30,30 +30,30 @@ class StorageTest {
 
     @Test
     fun nothingSavedLoadsAsAnEmptyCopyOfNoList() = runTest {
-        assertEquals(Saved(null, ShoppingList()), store.load())
+        assertEquals(CachedLists(), store.load())
     }
 
     @Test
     fun aSavedCopyLoadsAsItWas() = runTest {
         val unsynced = ShoppingList().add("Milk", now = 100, amount = Amount(2.0, "L")).add("Eggs", now = 101).tick("eggs", now = 102)
-        store.save(null, unsynced, unsynced.changedSince(ShoppingList()))
-        assertEquals(Saved(null, unsynced), store.load())
+        store.save(CachedLists(copies = mapOf(null to unsynced)), mapOf(null to unsynced.items))
+        assertEquals(CachedLists(copies = mapOf(null to unsynced)), store.load())
 
-        // The server took the eggs, and the milk came off the list while that was under way.
+        // Adopting a draft moves its rows and keeps the unsent edits.
         val synced = unsynced.synced(sent = listOf(unsynced["eggs"]!!), received = emptyList(), revision = 7).remove("milk", now = 200)
-        store.save("list-1", synced, synced.changedSince(unsynced))
+        store.save(CachedLists(activeId = "list-1", copies = mapOf("list-1" to synced)), mapOf("list-1" to synced.items))
 
-        assertEquals(Saved("list-1", synced), store.load())
-        assertEquals(setOf("milk"), store.load().list.unsent)
+        assertEquals(CachedLists(activeId = "list-1", copies = mapOf("list-1" to synced)), store.load())
+        assertEquals(setOf("milk"), store.load().active.unsent)
     }
 
     @Test
     fun anItemsStoreIsKept() = runTest {
         val list = ShoppingList().add("Milk", now = 100, store = "Costco").add("Eggs", now = 101)
-        store.save("list-1", list, list.changedSince(ShoppingList()))
+        store.save(CachedLists(activeId = "list-1", copies = mapOf("list-1" to list)), mapOf("list-1" to list.items))
 
-        assertEquals("Costco", store.load().list["milk"]?.store)
-        assertNull(store.load().list["eggs"]?.store)
+        assertEquals("Costco", store.load().active["milk"]?.store)
+        assertNull(store.load().active["eggs"]?.store)
     }
 
     @Test
@@ -77,9 +77,9 @@ class StorageTest {
         val migrated = ListDatabase.build(Room.databaseBuilder(context, ListDatabase::class.java, name).allowMainThreadQueries())
         try {
             val saved = RoomListStore(migrated.lists()).load()
-            assertEquals("list-1", saved.listId)
-            assertEquals(Item("milk", "Milk", 2.0, "L", Status.NEEDED, addedAt = 100, changedAt = 100), saved.list["milk"])
-            assertEquals(setOf("milk"), saved.list.unsent)
+            assertEquals("list-1", saved.activeId)
+            assertEquals(Item("milk", "Milk", 2.0, "L", Status.NEEDED, addedAt = 100, changedAt = 100), saved.active["milk"])
+            assertEquals(setOf("milk"), saved.active.unsent)
         } finally {
             migrated.close()
             context.deleteDatabase(name)
@@ -89,22 +89,34 @@ class StorageTest {
     @Test
     fun onlyTheRowsGivenAreWritten() = runTest {
         val list = ShoppingList().add("Milk", now = 100).add("Eggs", now = 101)
-        store.save("list-1", list, list.changedSince(ShoppingList()))
+        store.save(CachedLists(activeId = "list-1", copies = mapOf("list-1" to list)), mapOf("list-1" to list.items))
 
         // Storage is told nothing changed, so it keeps the rows it has.
-        store.save("list-1", list.tick("milk", now = 200), emptyList<Item>())
+        store.save(CachedLists(activeId = "list-1", copies = mapOf("list-1" to list.tick("milk", now = 200))), emptyMap())
 
-        assertEquals(list.items.toSet(), store.load().list.items.toSet())
+        assertEquals(list.items.toSet(), store.load().active.items.toSet())
     }
 
     @Test
     fun aClearedStoreLoadsAsEmpty() = runTest {
         val list = ShoppingList().add("Milk", now = 100)
-        store.save("list-1", list, list.changedSince(ShoppingList()))
+        store.save(CachedLists(activeId = "list-1", copies = mapOf("list-1" to list)), mapOf("list-1" to list.items))
 
-        store.clear()
+        store.save(CachedLists(), emptyMap())
 
-        assertEquals(Saved(null, ShoppingList()), store.load())
+        assertEquals(CachedLists(), store.load())
+    }
+
+    @Test
+    fun switchingKeepsCopiesWithTheSameItemKeySeparate() = runTest {
+        val first = ShoppingList().add("Milk", now = 100)
+        val second = ShoppingList().add("Milk", now = 200).tick("milk", now = 300)
+        val copies = mapOf<String?, ShoppingList>("list-1" to first, "list-2" to second)
+        val cache = CachedLists(activeId = "list-1", copies = copies)
+        store.save(cache, copies.mapValues { it.value.items })
+        store.save(cache.copy(activeId = "list-2"), emptyMap())
+
+        assertEquals(cache.copy(activeId = "list-2"), RoomListStore(database.lists()).load())
     }
 
     @Test
