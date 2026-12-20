@@ -27,9 +27,9 @@ class ListRepositoryTest {
         phone.add("Milk")
 
         assertEquals(listOf("Milk"), phone.needed())
-        assertEquals(setOf("milk"), store.load().list.unsent)
+        assertEquals(setOf("milk"), store.load().active.unsent)
         assertEquals(listOf("milk"), store.writes.single().map(Item::key))
-        assertNull(store.load().listId)
+        assertNull(store.load().activeId)
     }
 
     @Test
@@ -53,7 +53,7 @@ class ListRepositoryTest {
 
         assertEquals("list-1", phone.listId.first())
         assertEquals(listOf("Milk"), backend.items("list-1").map(Item::name))
-        assertEquals(emptySet<String>(), store.load().list.unsent)
+        assertEquals(emptySet<String>(), store.load().active.unsent)
         assertEquals(listOf(ADA), phone.members.value)
         assertNull(phone.problem.value)
     }
@@ -174,7 +174,7 @@ class ListRepositoryTest {
     }
 
     @Test
-    fun aMemberSharedWithLaterMovesToTheSharedListWhenItLooksForOne() = runTest {
+    fun aNewSharedListBecomesAvailableWithoutChangingTheSelection() = runTest {
         val backend = FakeBackend(invited = setOf(ADA, BEN))
         val ben = ListRepository(MemoryStore(), FakeServer(backend, BEN)) { now++ }
         ben.add("Tea")
@@ -184,14 +184,53 @@ class ListRepositoryTest {
         ada.sync()
         ada.addMember(BEN)
 
-        // An ordinary sync stays with the list the device has.
-        ben.sync()
-        assertEquals(listOf("Tea"), ben.needed())
-
         ben.sync(findList = true)
 
-        assertEquals("list-2", ben.listId.first())
+        assertEquals("list-1", ben.listId.first())
+        assertEquals(listOf("Tea"), ben.needed())
+        ben.select("list-2")
         assertEquals(listOf("Milk"), ben.needed())
+    }
+
+    @Test
+    fun switchingOfflineKeepsBothCopiesAndTheirPendingEditsAcrossRestart() = runTest {
+        val store = MemoryStore()
+        val phone = device(store = store)
+        phone.sync()
+        phone.create("second", "Hardware")
+        assertEquals("second", phone.listId.first())
+        phone.add("Tape")
+        backend.reachable = false
+
+        phone.select("list-1")
+        phone.add("Milk")
+        val restarted = device(store = store)
+        assertEquals("list-1", restarted.listId.first())
+        assertEquals(listOf("Milk"), restarted.needed())
+        restarted.select("second")
+        assertEquals(listOf("Tape"), restarted.needed())
+        assertFalse(restarted.sync(findList = true))
+        assertEquals("second", restarted.listId.first())
+
+        backend.reachable = true
+        restarted.sync(findList = true)
+        assertEquals("second", restarted.listId.first())
+        assertEquals(listOf("Milk"), backend.items("list-1").map(Item::name))
+        assertEquals(listOf("Tape"), backend.items("second").map(Item::name))
+    }
+
+    @Test
+    fun aLateEditTargetsTheListItCameFrom() = runTest {
+        val phone = device()
+        phone.sync()
+        phone.add("Milk")
+        phone.create("second", "Second list")
+        phone.add("Milk")
+
+        phone.editList("list-1") { tick("milk", it) }
+        assertEquals(listOf("Milk"), phone.needed())
+        phone.select("list-1")
+        assertEquals(listOf("Milk"), phone.list.first().bought.map(Item::name))
     }
 
     @Test
@@ -240,7 +279,7 @@ class ListRepositoryTest {
 
         assertEquals(Account.SignedOut, server.account.value)
         assertEquals(listOf("Milk"), backend.items("list-1").map(Item::name))
-        assertEquals(Saved(null, ShoppingList()), store.load())
+        assertEquals(CachedLists(), store.load())
         assertEquals(emptyList<String>(), phone.needed())
         assertEquals(emptyList<String>(), phone.members.value)
         assertNull(phone.problem.value)

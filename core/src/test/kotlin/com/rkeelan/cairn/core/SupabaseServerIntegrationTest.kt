@@ -60,6 +60,34 @@ class SupabaseServerIntegrationTest {
     }
 
     @Test
+    fun namedListsCanBeCreatedRetriedAndSharedIndependently() = runBlocking {
+        val owner = signedIn(OWNER)
+        val guestEmail = "guest-$run@example.com"
+        val guest = signedIn(guestEmail)
+        val first = owner.createList(UUID.randomUUID().toString(), "Groceries")
+        val second = owner.createList(UUID.randomUUID().toString(), "Hardware")
+        try {
+            assertEquals(first, owner.createList(first.id, "Groceries"))
+            assertTrue(failure { guest.createList(UUID.randomUUID().toString(), "Private") } is ServerException.NotInvited)
+
+            owner.addMember(first.id, guestEmail)
+            assertEquals(listOf(first.id), guest.lists().map(RemoteList::id))
+            owner.addMember(second.id, guestEmail)
+            assertEquals(setOf(first.id, second.id), guest.lists().map(RemoteList::id).toSet())
+
+            val milk = item("milk", changedAt = 1_000)
+            owner.sync(first.id, since = 0, changes = listOf(milk))
+            assertEquals(listOf(milk), guest.sync(first.id, since = 0, changes = emptyList()).items)
+            assertEquals(emptyList<Item>(), guest.sync(second.id, since = 0, changes = emptyList()).items)
+        } finally {
+            for (list in listOf(first, second)) {
+                owner.removeMember(list.id, guestEmail)
+                owner.removeMember(list.id, OWNER)
+            }
+        }
+    }
+
+    @Test
     fun callsMadeTogetherWithAnExpiredSessionRenewItOnce() = runBlocking {
         val owner = signedIn(OWNER)
         val auth = owner.client.auth

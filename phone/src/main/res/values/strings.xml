@@ -63,4 +63,10 @@
     <string name="notice_no_connection">No connection</string>
     <string name="notice_not_an_email">Not a valid email address</string>
     <string name="notice_failed">Something went wrong</string>
+    <string name="lists">Shopping lists</string>
+    <string name="new_list">New list</string>
+    <string name="list_name">List name</string>
+    <string name="create_list">Create</string>
+    <string name="creating_list">Creating…</string>
+    <string name="notice_create_not_allowed">This account isn’t allowed to create lists.</string>
 </resources>

@@ -11,6 +11,7 @@ import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -52,7 +53,7 @@ object Link {
 
     /** On the watch: sends [tick] to the phone. */
     suspend fun sendTick(context: Context, tick: Tick) {
-        client(context).putDataItem(PutDataRequest.create(tickPath(tick.key)).setData(tick.encode()).setUrgent()).await()
+        client(context).putDataItem(PutDataRequest.create("${tickPath(tick.key)}/${tick.at}").setData(tick.encode()).setUrgent()).await()
     }
 
     /** On the watch: the list as the phone last sent it, and the ticks still on their way, each time either changes. */
@@ -76,13 +77,17 @@ object Link {
             }
             send(Received(list, ticks))
         }
+        val requests = Channel<Unit>(Channel.CONFLATED)
         val listener = DataClient.OnDataChangedListener { events ->
             val relevant = events.any { relevant(it) }
             events.release()
-            if (relevant) launch { read() }
+            if (relevant) requests.trySend(Unit)
         }
         client.addListener(listener).await()
-        read()
+        requests.trySend(Unit)
+        launch {
+            for (request in requests) read()
+        }
         awaitClose { client.removeListener(listener) }
     }
 

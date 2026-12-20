@@ -27,6 +27,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.time.Clock
@@ -51,9 +53,16 @@ class CairnApplication : Application() {
     @OptIn(FlowPreview::class)
     private fun feedTheWatch() {
         scope.launch {
-            combine(server.account, repository.listId, repository.list, settings.settings) { account, listId, list, settings ->
-                if (account is Account.SignedIn && listId != null) watchList(list, settings) else null
+            combine(server.account, repository.cache, settings.settings) { account, cache, settings ->
+                val list = if (account is Account.SignedIn && (cache.email == null || cache.email == account.email)) {
+                    watchLists(cache, settings)
+                } else {
+                    null
+                }
+                account to list
             }
+                .filter { (account, _) -> account != Account.Unknown }
+                .map { (_, list) -> list }
                 .distinctUntilChanged()
                 // A burst of changes, as when a sync brings many, goes as one.
                 .debounce(FEED_AFTER)

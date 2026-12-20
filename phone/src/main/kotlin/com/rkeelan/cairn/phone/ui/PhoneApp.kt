@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,7 +59,7 @@ fun PhoneApp(model: CairnViewModel, signIn: SignInOptions) {
 
             is UiState.NotInvited -> NotInvitedScreen(current.email, snackbars, onRetry = model::refresh, onSignOut = model::signOut)
 
-            is UiState.Ready -> SignedIn(current, model, snackbars)
+            is UiState.Ready -> key(current.listId) { SignedIn(current, model, snackbars) }
         }
     }
 }
@@ -69,6 +70,23 @@ private enum class Screen { LIST, MEMBERS, SETTINGS }
 @Composable
 private fun SignedIn(state: UiState.Ready, model: CairnViewModel, snackbars: SnackbarHostState) {
     var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
+    var pickingList by rememberSaveable { mutableStateOf(false) }
+    if (pickingList) {
+        val creating by model.creating.collectAsStateWithLifecycle()
+        val creationError by model.creationError.collectAsStateWithLifecycle()
+        ListsDialog(
+            state = state,
+            creating = creating,
+            error = creationError,
+            onNameChanged = model::clearCreationError,
+            onSelect = { id ->
+                pickingList = false
+                model.selectList(id)
+            },
+            onCreate = model::createList,
+            onDismiss = { pickingList = false },
+        )
+    }
     BackHandler(enabled = screen != Screen.LIST) { screen = Screen.LIST }
     when (screen) {
         Screen.LIST -> ListScreen(
@@ -83,6 +101,10 @@ private fun SignedIn(state: UiState.Ready, model: CairnViewModel, snackbars: Sna
             onShow = model::show,
             onAddAt = model::addAt,
             onMembers = { screen = Screen.MEMBERS },
+            onLists = {
+                model.clearCreationError()
+                pickingList = true
+            },
             onSettings = { screen = Screen.SETTINGS },
         )
 
@@ -111,16 +133,19 @@ private fun SignedIn(state: UiState.Ready, model: CairnViewModel, snackbars: Sna
     }
 }
 
+internal val Notice.message: Int
+    get() = when (this) {
+        Notice.SIGN_IN_FAILED -> R.string.notice_sign_in_failed
+        Notice.NO_CONNECTION -> R.string.notice_no_connection
+        Notice.NOT_AN_EMAIL -> R.string.notice_not_an_email
+        Notice.CREATE_NOT_ALLOWED -> R.string.notice_create_not_allowed
+        Notice.FAILED -> R.string.notice_failed
+    }
+
 /** Says each notice once, in a snackbar. */
 @Composable
 private fun Notices(notice: Notice?, snackbars: SnackbarHostState, onSaid: () -> Unit) {
-    val message = when (notice) {
-        null -> return
-        Notice.SIGN_IN_FAILED -> stringResource(R.string.notice_sign_in_failed)
-        Notice.NO_CONNECTION -> stringResource(R.string.notice_no_connection)
-        Notice.NOT_AN_EMAIL -> stringResource(R.string.notice_not_an_email)
-        Notice.FAILED -> stringResource(R.string.notice_failed)
-    }
+    val message = notice?.let { stringResource(it.message) } ?: return
     LaunchedEffect(notice) {
         // The notice is cleared only once it has been said: clearing it first would end this effect before the snackbar showed.
         snackbars.showSnackbar(message)

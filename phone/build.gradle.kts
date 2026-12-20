@@ -85,6 +85,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":link"))
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     // Installs the profile on first launch when the app is installed without Play or a Gradle install to do it.
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.core)

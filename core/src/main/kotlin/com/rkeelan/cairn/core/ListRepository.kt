@@ -8,91 +8,126 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** What a device keeps between runs: its copy of the list, and which of the server's lists it is a copy of, once that is known. */
-data class Saved(val listId: String?, val list: ShoppingList)
+/** The account's list catalogue, active list and local copies. Null identifies the draft before the first sync. */
+data class CachedLists(
+    val email: String? = null,
+    val activeId: String? = null,
+    val lists: List<RemoteList> = emptyList(),
+    val copies: Map<String?, ShoppingList> = emptyMap(),
+    val legacyId: String? = null,
+) {
+    val active: ShoppingList get() = copyOf(activeId)
+    val members: List<String> get() = lists.firstOrNull { it.id == activeId }?.members.orEmpty()
 
-/** Where a device keeps its copy of the list between runs. */
+    fun copyOf(id: String?): ShoppingList = copies[id] ?: ShoppingList()
+}
+
+/** Where a device keeps its catalogue and copies between runs. */
 interface ListStore {
-    /** The copy as last saved, or an empty one. */
-    suspend fun load(): Saved
+    suspend fun load(): CachedLists
 
-    /** Saves [list] as a copy of the server's list [listId]. Only [changed] differ from what was last saved (see [ShoppingList.changedSince]). */
-    suspend fun save(listId: String?, list: ShoppingList, changed: Collection<Item>)
-
-    /** Forgets the copy. */
-    suspend fun clear()
+    /** Saves the catalogue and selection atomically with the changed rows. Copies absent from [cache] are removed. */
+    suspend fun save(cache: CachedLists, changed: Map<String?, Collection<Item>>)
 }
 
 /** Why the device's copy and the server's list may differ. */
 enum class Problem { OFFLINE, NOT_INVITED, SIGNED_OUT, FAILED }
 
-/**
- * The shopping list on this device: the copy the screens show and change, and its exchanges with the server.
- *
- * A change is made to the copy and saved at once, whether or not the server can be reached. [sync] sends what has changed here and takes in what
- * has changed elsewhere.
- */
+/** The device's copies of the shopping lists and their exchanges with the server. */
 class ListRepository(
     private val store: ListStore,
     private val server: Server,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Told of each exchange with the server that fails, for the app's log. */
     private val onFailure: (ServerException) -> Unit = {},
 ) {
-    // Guards the copy and its storage.
     private val guard = Mutex()
-
-    // Lets one exchange with the server finish before the next begins.
     private val exchanging = Mutex()
-
-    private val saved = MutableStateFlow<Saved?>(null)
+    private val saved = MutableStateFlow<CachedLists?>(null)
     private val sharedWith = MutableStateFlow<List<String>>(emptyList())
     private val trouble = MutableStateFlow<Problem?>(null)
 
-    /** The device's copy of the list, from what was last saved and then following every change. */
-    val list: Flow<ShoppingList> = flow {
+    val cache: Flow<CachedLists> = flow {
         guard.withLock { loaded() }
-        emitAll(saved.filterNotNull().map { it.list }.distinctUntilChanged())
+        emitAll(saved.filterNotNull())
     }
-
-    /** The server's list this device holds a copy of, once known. */
-    val listId: Flow<String?> = saved.map { it?.listId }.distinctUntilChanged()
-
-    /** The email addresses of the people the list is shared with, as of the last exchange with the server. */
+    val list: Flow<ShoppingList> = cache.map { it.active }.distinctUntilChanged()
+    val listId: Flow<String?> = cache.map { it.activeId }.distinctUntilChanged()
     val members: StateFlow<List<String>> = sharedWith.asStateFlow()
-
-    /** Why the last [sync] failed, or null if it did not. */
     val problem: StateFlow<Problem?> = trouble.asStateFlow()
 
-    /** Changes the copy. [change] is given the time to record the change at. */
-    suspend fun edit(change: ShoppingList.(now: Long) -> ShoppingList) {
+    /** Applies a change to the list the user saw, even if another list is now selected. */
+    suspend fun editList(id: String?, change: ShoppingList.(now: Long) -> ShoppingList) {
         withContext(NonCancellable) {
             guard.withLock {
-                val current = loaded()
-                write(current.listId, current.list, current.list.change(clock()))
+                val current = forAccount()
+                if (id == current.activeId || current.lists.any { it.id == id }) {
+                    write(current, id, current.copyOf(id).change(clock()))
+                }
+            }
+        }
+    }
+
+    suspend fun edit(change: ShoppingList.(now: Long) -> ShoppingList) = withContext(NonCancellable) {
+        guard.withLock {
+            val current = forAccount()
+            write(current, current.activeId, current.active.change(clock()))
+        }
+    }
+
+    private suspend fun checkAccount(email: String) {
+        if (signedInEmail() != email) throw ServerException.SignedOut()
+    }
+
+    /** Selects a list from the local catalogue, including while offline. */
+    suspend fun select(id: String) {
+        withContext(NonCancellable) {
+            guard.withLock {
+                val current = forAccount()
+                if (current.activeId != id && current.lists.any { it.id == id }) {
+                    val next = current.copy(activeId = id)
+                    store.save(next, emptyMap())
+                    publish(next)
+                }
+            }
+        }
+    }
+
+    /** Creates and selects a named list. The id lets a client retry a create whose answer was lost. */
+    suspend fun create(id: String, name: String) = exchanging.withLock {
+        val email = signedInEmail()
+        val list = server.createList(id, name)
+        withContext(NonCancellable) {
+            guard.withLock {
+                val current = forAccount()
+                checkAccount(email)
+                val lists = current.lists.filterNot { it.id == id } + list
+                save(current.copy(activeId = id, lists = lists))
+                trouble.value = null
             }
         }
     }
 
     /**
-     * Sends this device's changes to the server and takes in the changes made elsewhere. With [findList], first asks the server which list the
-     * account should be using, which may have changed since a list was shared with it. Returns whether the exchange succeeded; [problem] says why
-     * if it did not.
+     * Exchanges the active copy and any pending changes on other lists. With [findList], also refreshes the catalogue and all its copies.
      */
     suspend fun sync(findList: Boolean = false): Boolean = exchanging.withLock {
         try {
-            var id = guard.withLock { loaded().listId }
-            if (id == null || findList) id = adopt(server.lists())
+            val email = signedInEmail()
+            val current = guard.withLock { forAccount() }
+            val discover = findList || current.activeId == null || current.lists.isEmpty()
+            var known = if (discover) refresh(email) else current
             try {
-                exchange(id)
+                exchange(known, email, all = findList)
             } catch (_: ServerException.NotAMember) {
-                exchange(adopt(server.lists()))
+                known = refresh(email)
+                exchange(known, email, all = true)
             }
             trouble.value = null
             true
@@ -108,89 +143,115 @@ class ListRepository(
         }
     }
 
-    /** Shares the list with whoever signs in with [email]. */
-    suspend fun addMember(email: String) {
-        server.addMember(knownListId(), email)
+    suspend fun addMember(email: String, id: String? = null) {
+        server.addMember(id ?: knownListId(), email)
         sync()
     }
 
-    /** Stops sharing the list with [email]. Removing the account's own address leaves the list, and the device then takes up another. */
-    suspend fun removeMember(email: String) {
-        server.removeMember(knownListId(), email)
+    suspend fun removeMember(email: String, id: String? = null) {
+        server.removeMember(id ?: knownListId(), email)
         sync(findList = true)
     }
 
-    /** Signs out, after a last attempt to send what has changed here, and forgets the copy. */
+    /** Makes a last attempt to send pending edits, then forgets the signed-out account's copies. */
     suspend fun signOut() {
         sync()
-        try {
-            server.signOut()
-        } catch (_: ServerException) {
-            // The session is gone from this device all the same.
-        }
-        withContext(NonCancellable) {
-            guard.withLock {
-                store.clear()
-                saved.value = Saved(null, ShoppingList())
-                sharedWith.value = emptyList()
-                trouble.value = null
+        exchanging.withLock {
+            try {
+                server.signOut()
+            } catch (_: ServerException) {
+                // The session is gone from this device all the same.
             }
-        }
-    }
-
-    private suspend fun knownListId(): String = guard.withLock { loaded().listId } ?: throw ServerException.NotAMember()
-
-    private suspend fun exchange(id: String) {
-        val before = guard.withLock { loaded().list }
-        val sent = before.outgoing()
-        val reply = server.sync(id, before.revision, sent)
-        withContext(NonCancellable) {
-            guard.withLock {
-                val current = loaded()
-                if (current.listId == id) {
-                    write(id, current.list, current.list.synced(sent, reply.items, reply.revision))
-                    sharedWith.value = reply.members
+            withContext(NonCancellable) {
+                guard.withLock {
+                    save(CachedLists())
+                    trouble.value = null
                 }
             }
         }
     }
 
-    /**
-     * Makes the first of [lists] the list this device holds a copy of, and returns its id. A copy of no list yet keeps what was added to it, to
-     * send to this one. A copy of some other list is dropped.
-     */
-    private suspend fun adopt(lists: List<RemoteList>): String {
-        val list = lists.firstOrNull() ?: throw ServerException.NotInvited()
-        withContext(NonCancellable) {
-            guard.withLock {
-                val current = loaded()
-                when (current.listId) {
-                    list.id -> Unit
+    private suspend fun signedInEmail(): String =
+        (server.account.first { it != Account.Unknown } as? Account.SignedIn)?.email ?: throw ServerException.SignedOut()
 
-                    null -> {
-                        saved.value = Saved(list.id, current.list)
-                        store.save(list.id, current.list, emptyList())
-                    }
+    private suspend fun knownListId(): String = guard.withLock { forAccount().activeId } ?: throw ServerException.NotAMember()
 
-                    else -> {
-                        store.clear()
-                        saved.value = Saved(list.id, ShoppingList())
-                        store.save(list.id, ShoppingList(), emptyList())
-                    }
+    private suspend fun refresh(email: String): CachedLists {
+        val lists = try {
+            server.lists()
+        } catch (e: ServerException.NotInvited) {
+            withContext(NonCancellable) {
+                guard.withLock {
+                    val current = forAccount()
+                    if (current.email == email && current.activeId != null) save(CachedLists(email))
                 }
-                sharedWith.value = list.members
+            }
+            throw e
+        }
+        return withContext(NonCancellable) {
+            guard.withLock {
+                val current = forAccount()
+                checkAccount(email)
+                val activeId = current.activeId?.takeIf { id -> lists.any { it.id == id } } ?: lists.first().id
+                val copies = current.copies.filterKeys { id -> lists.any { it.id == id } }
+                val draft = current.copies[null]
+                val next = current.copy(activeId = activeId, lists = lists, copies = copies)
+                if (draft == null) {
+                    if (next != current) save(next)
+                    next
+                } else {
+                    next.copy(copies = copies + (activeId to draft)).also { save(it, mapOf(activeId to draft.items)) }
+                }
             }
         }
-        return list.id
     }
 
-    // Call with the guard held.
-    private suspend fun loaded(): Saved = saved.value ?: store.load().also { saved.value = it }
+    private suspend fun exchange(cache: CachedLists, email: String, all: Boolean) {
+        val ids = listOfNotNull(cache.activeId) + cache.lists.map { it.id }.filter { id ->
+            id != cache.activeId && (all || cache.copyOf(id).unsent.isNotEmpty())
+        }
+        for (id in ids) {
+            checkAccount(email)
+            val before = guard.withLock { loaded().copyOf(id) }
+            val sent = before.outgoing()
+            val reply = server.sync(id, before.revision, sent)
+            withContext(NonCancellable) {
+                guard.withLock {
+                    val current = forAccount()
+                    checkAccount(email)
+                    val list = current.copyOf(id)
+                    val latest = current.copy(lists = current.lists.map { if (it.id == id) it.copy(members = reply.members) else it })
+                    write(latest, id, list.synced(sent, reply.items, reply.revision))
+                }
+            }
+        }
+    }
 
-    // Call with the guard held.
-    private suspend fun write(listId: String?, before: ShoppingList, after: ShoppingList) {
-        if (after == before) return
-        saved.value = Saved(listId, after)
-        store.save(listId, after, after.changedSince(before))
+    // The following methods run with the guard held.
+    private suspend fun loaded(): CachedLists = saved.value ?: store.load().also(::publish)
+
+    private suspend fun forAccount(): CachedLists {
+        val current = loaded()
+        val email = (server.account.value as? Account.SignedIn)?.email ?: return current
+        if (current.email == email) return current
+        val next = if (current.email == null) current.copy(email = email) else CachedLists(email)
+        save(next)
+        return next
+    }
+
+    private suspend fun write(current: CachedLists, id: String?, after: ShoppingList) {
+        val before = current.copyOf(id)
+        val next = if (after == before) current else current.copy(copies = current.copies + (id to after))
+        if (next != saved.value) save(next, if (after == before) emptyMap() else mapOf(id to after.changedSince(before)))
+    }
+
+    private suspend fun save(cache: CachedLists, changed: Map<String?, Collection<Item>> = emptyMap()) {
+        publish(cache)
+        store.save(cache, changed)
+    }
+
+    private fun publish(cache: CachedLists) {
+        saved.value = cache
+        sharedWith.value = cache.members
     }
 }

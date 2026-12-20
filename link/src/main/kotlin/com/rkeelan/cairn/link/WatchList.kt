@@ -12,7 +12,10 @@ data class WatchItem(val key: String, val name: String, val amount: String = "",
 
 /** The list as the phone sends it to the watch: every item needed or bought. */
 @Serializable
-data class WatchList(val items: List<WatchItem>) {
+data class WatchList(val items: List<WatchItem>, val id: String? = null, val name: String? = null, val otherLists: List<WatchList> = emptyList()) {
+    /** The chosen list, falling back to the phone's selection if it is absent. */
+    fun selected(id: String?): WatchList = otherLists.firstOrNull { it.id == id } ?: this
+
     /** The needed items, in the phone's order. */
     val needed: List<WatchItem> by lazy { items.filterNot(WatchItem::bought).sortedBy(WatchItem::rank) }
 
@@ -23,8 +26,8 @@ data class WatchList(val items: List<WatchItem>) {
     fun with(ticks: Collection<Tick>): WatchList {
         if (ticks.isEmpty()) return this
         val latest = ticks.groupBy(Tick::key).mapValues { (_, all) -> all.maxBy(Tick::at) }
-        return WatchList(
-            items.map { item ->
+        return copy(
+            items = items.map { item ->
                 val tick = latest[item.key]
                 if (tick != null && tick.at > item.changedAt) item.copy(bought = tick.bought, changedAt = tick.at) else item
             },

@@ -103,6 +103,7 @@ fun ListScreen(
     onAddAt: (store: String?) -> Unit,
     onMoreBought: () -> Unit,
     onMembers: () -> Unit,
+    onLists: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -135,11 +136,11 @@ fun ListScreen(
             Column {
                 val updates = LocalUpdates.current
                 TopAppBar(
-                    title = { Text(stringResource(R.string.list_title)) },
+                    title = { Text(state.lists.firstOrNull { it.id == state.listId }?.name ?: stringResource(R.string.list_title), maxLines = 1) },
                     actions = {
                         updates.phone?.let { TextButton(onClick = it) { Text(stringResource(R.string.update)) } }
                         updates.watch?.let { TextButton(onClick = it) { Text(stringResource(R.string.update_watch)) } }
-                        Menu(onMembers, onSettings)
+                        Menu(onMembers, onSettings, onLists, state.lists.isNotEmpty())
                     },
                 )
                 SyncNote(state.problem, state.list.unsent.size)
@@ -218,10 +219,19 @@ fun ListScreen(
 }
 
 @Composable
-private fun Menu(onMembers: () -> Unit, onSettings: () -> Unit) {
+private fun Menu(onMembers: () -> Unit, onSettings: () -> Unit, onLists: () -> Unit, canShowLists: Boolean) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.more)) }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (canShowLists) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.lists)) },
+                onClick = {
+                    open = false
+                    onLists()
+                },
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.members)) },
             onClick = {

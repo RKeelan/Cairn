@@ -1,7 +1,9 @@
 package com.rkeelan.cairn.phone
 
 import com.rkeelan.cairn.core.Amount
+import com.rkeelan.cairn.core.CachedLists
 import com.rkeelan.cairn.core.Order
+import com.rkeelan.cairn.core.RemoteList
 import com.rkeelan.cairn.core.Settings
 import com.rkeelan.cairn.core.ShoppingList
 import com.rkeelan.cairn.core.Status
@@ -53,6 +55,22 @@ class WatchFeedTest {
         assertEquals(listOf("Milk"), names(costco.needed))
         assertEquals(emptyList<String>(), names(costco.bought))
         assertEquals(listOf("Bread", "Milk"), names(byStore.needed))
+    }
+
+    @Test
+    fun oldAndNewWatchTicksIdentifyTheCopyTheyBelongTo() {
+        val catalogue = listOf(RemoteList("groceries", "Groceries", emptyList()), RemoteList("second", "Second list", emptyList()))
+        val cache = CachedLists(activeId = "groceries", lists = catalogue, copies = mapOf("groceries" to list, "second" to list))
+        val sent = watchLists(cache, Settings())!!
+        val other = sent.selected("second")
+        val key = other.needed.first { it.name == "Milk" }.key
+        val tick = other.tick(key, bought = true, now = 300)!!
+
+        assertEquals("second" to Tick("milk", bought = true, at = 300), tick.target(legacyId = "groceries"))
+        val legacy = Tick("milk", bought = true, at = 201)
+        assertEquals("groceries" to legacy, legacy.target(legacyId = "groceries"))
+        assertEquals(null, legacy.target(legacyId = null))
+        assertEquals(listOf("Milk", "Bread"), names(sent.with(listOf(tick)).needed))
     }
 
     @Test

@@ -9,19 +9,15 @@ import kotlinx.coroutines.flow.map
 import java.io.IOException
 
 /** A [ListStore] that keeps the copy in memory, as storage that outlives a [ListRepository] would. */
-class MemoryStore(private var saved: Saved = Saved(null, ShoppingList())) : ListStore {
+class MemoryStore(private var saved: CachedLists = CachedLists()) : ListStore {
     /** What each call to [save] was told had changed. */
     val writes = mutableListOf<Collection<Item>>()
 
-    override suspend fun load(): Saved = saved
+    override suspend fun load(): CachedLists = saved
 
-    override suspend fun save(listId: String?, list: ShoppingList, changed: Collection<Item>) {
-        saved = Saved(listId, list)
-        writes += changed
-    }
-
-    override suspend fun clear() {
-        saved = Saved(null, ShoppingList())
+    override suspend fun save(cache: CachedLists, changed: Map<String?, Collection<Item>>) {
+        saved = cache
+        writes += changed.values
     }
 }
 
@@ -33,6 +29,7 @@ class FakeBackend(private val invited: Set<String> = emptySet()) {
     private class Held(
         val id: String,
         val members: MutableList<String>,
+        val name: String = "Shopping list",
         var revision: Long = 0,
         val items: MutableMap<String, Pair<Item, Long>> = mutableMapOf(),
     )
@@ -56,7 +53,17 @@ class FakeBackend(private val invited: Set<String> = emptySet()) {
             if (email !in invited) throw ServerException.NotInvited()
             lists += Held("list-${++made}", mutableListOf(email))
         }
-        return lists.filter { email in it.members }.sortedByDescending { it.members.size }.map { RemoteList(it.id, "Shopping list", it.members.toList()) }
+        return lists.filter { email in it.members }.sortedByDescending { it.members.size }.map { RemoteList(it.id, it.name, it.members.toList()) }
+    }
+
+    fun createList(email: String, id: String, name: String): RemoteList {
+        check()
+        if (email !in invited) throw ServerException.NotInvited()
+        val title = name.trim()
+        require(title.length in 1..100)
+        val list = lists.firstOrNull { it.id == id } ?: Held(id, mutableListOf(email), title).also(lists::add)
+        if (email !in list.members || title != list.name) throw ServerException.Failed(IllegalArgumentException("List ID is unavailable"))
+        return RemoteList(id, title, list.members.toList())
     }
 
     fun sync(email: String, listId: String, since: Long, changes: List<Item>): SyncReply {
@@ -135,6 +142,8 @@ class FakeServer(private val backend: FakeBackend, email: String? = null) : Serv
     }
 
     override suspend fun lists(): List<RemoteList> = backend.lists(email())
+
+    override suspend fun createList(id: String, name: String): RemoteList = backend.createList(email(), id, name)
 
     override suspend fun sync(listId: String, since: Long, changes: List<Item>): SyncReply = backend.sync(email(), listId, since, changes)
 
