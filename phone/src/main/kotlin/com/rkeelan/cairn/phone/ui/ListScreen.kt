@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,9 +87,9 @@ private const val MAX_AMOUNT_LENGTH = 30
 
 /**
  * The list: the items still needed, then those bought, the most recently ticked first, with a bar at the bottom for adding to it. A tap ticks an
- * item off or back on, a swipe removes it, and a long press edits its name, amount and store. Whatever is removed can be put back from the snackbar
- * that says so. Once an item has a store, a row of chips under the title shows only one store's items, and new items go to that store. The bar at
- * the bottom also picks the store that new items go to.
+ * item off or back on, a swipe removes it, and a long press opens a dialog that edits its name, amount and store, or removes it. Whatever is removed
+ * can be put back from the snackbar that says so. Once an item has a store, a row of chips under the title shows only one store's items, and new
+ * items go to that store. The bar at the bottom also picks the store that new items go to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,12 +115,17 @@ fun ListScreen(
     var editing by remember { mutableStateOf<Item?>(null) }
     var added by remember { mutableStateOf<String?>(null) }
 
-    // Says what came off the list, in place of whatever the snackbar was saying, and puts it back if asked to.
-    fun offerUndo(message: String, taken: List<Item>) {
+    // Takes an item off the list, says so in place of whatever the snackbar was saying, and puts it back if asked to.
+    fun remove(item: Item) {
+        onRemove(item.key)
         scope.launch {
             snackbars.currentSnackbarData?.dismiss()
-            val answer = snackbars.showSnackbar(message, actionLabel = resources.getString(R.string.undo), duration = SnackbarDuration.Short)
-            if (answer == SnackbarResult.ActionPerformed) onRestore(taken)
+            val answer = snackbars.showSnackbar(
+                resources.getString(R.string.removed, item.name),
+                actionLabel = resources.getString(R.string.undo),
+                duration = SnackbarDuration.Short,
+            )
+            if (answer == SnackbarResult.ActionPerformed) onRestore(listOf(item))
         }
     }
 
@@ -178,10 +185,7 @@ fun ListScreen(
                     interactions.start("tick")
                     onTick(item.key, it)
                 },
-                onRemove = {
-                    onRemove(item.key)
-                    offerUndo(resources.getString(R.string.removed, item.name), listOf(item))
-                },
+                onRemove = { remove(item) },
                 onEdit = { editing = item },
             )
         }
@@ -211,6 +215,11 @@ fun ListScreen(
             stores = state.settings.storeChoices(item.store),
             onSave = { name, quantity, store ->
                 onEdit(item.key, name, quantity, store)
+                editing = null
+            },
+            onRemove = {
+                // The item may have changed since the dialog opened, and Undo puts back what was taken.
+                remove(state.list[item.key] ?: item)
                 editing = null
             },
             onDismiss = { editing = null },
@@ -416,19 +425,33 @@ private fun StoresToAddAt(picked: String?, stores: List<String>, onPick: (String
 
 /**
  * Changes an item's name, amount and store. The store is picked from [stores], or left as none, rather than typed, so that the items at one store
- * all name it the same way.
+ * all name it the same way. A button apart from the others takes the item off the list.
  */
 @Composable
-private fun EditDialog(item: Item, stores: List<String>, onSave: (name: String, amount: String, store: String?) -> Unit, onDismiss: () -> Unit) {
+private fun EditDialog(
+    item: Item,
+    stores: List<String>,
+    onSave: (name: String, amount: String, store: String?) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var name by rememberSaveable(item.key) { mutableStateOf(item.name) }
     var quantity by rememberSaveable(item.key) { mutableStateOf(item.amount.toString()) }
     var store by rememberSaveable(item.key) { mutableStateOf(item.store) }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { onSave(name, quantity, store) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
+            // The buttons take a second line where large text leaves too little room for one.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onRemove, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text(stringResource(R.string.remove))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                    TextButton(onClick = { onSave(name, quantity, store) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
+                }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         title = { Text(stringResource(R.string.edit_item)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
