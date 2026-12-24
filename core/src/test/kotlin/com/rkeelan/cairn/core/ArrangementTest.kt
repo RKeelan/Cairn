@@ -68,11 +68,11 @@ class ArrangementTest {
     private val stores = Settings(order = Order.BY_STORE, stores = listOf("Michael's", "Costco", "Walmart"))
 
     @Test
-    fun byStoreTheStoresComeInTheSettingsOrderThenTheOthersThenNone() {
+    fun byStoreTheStoresComeInAlphabeticalOrderThenNone() {
         val arranged = stocked.arranged(stores)
 
-        assertEquals(listOf("Glue", "Milk", "Eggs", "Yarn", "Bread"), names(arranged.needed))
-        assertEquals(listOf("Michael's", "Costco", "Corner shop", null), arranged.groups.map(StoreGroup::store))
+        assertEquals(listOf("Yarn", "Milk", "Eggs", "Glue", "Bread"), names(arranged.needed))
+        assertEquals(listOf("Corner shop", "Costco", "Michael's", null), arranged.groups.map(StoreGroup::store))
         assertEquals(listOf("Milk", "Eggs"), names(arranged.groups[1].items))
         assertTrue(arranged.byStore)
         assertFalse(stocked.arranged(Settings()).byStore)
@@ -83,7 +83,7 @@ class ArrangementTest {
         val byStore = stocked.arranged(stores)
         val plain = stocked.arranged(Settings())
 
-        // Michael's, Glue, Costco, Milk, Eggs, Corner shop, Yarn, no store, Bread.
+        // Corner shop, Yarn, Costco, Milk, Eggs, Michael's, Glue, no store, Bread.
         assertEquals(4, byStore.rowOf("eggs"))
         assertEquals(8, byStore.rowOf("bread"))
         assertEquals(-1, byStore.rowOf("soap"))
@@ -105,16 +105,13 @@ class ArrangementTest {
     }
 
     @Test
-    fun storesCanBeAddedRemovedAndMovedEarlier() {
+    fun storesCanBeAddedAndRemoved() {
         val settings = Settings(stores = listOf("Costco", "Walmart"))
 
-        assertEquals(listOf("Costco", "Walmart", "Dollar Tree"), settings.withStore(" Dollar  Tree").stores)
+        assertEquals(listOf("Costco", "Dollar Tree", "Walmart"), settings.withStore(" Dollar  Tree").storeChoices())
         assertEquals(settings, settings.withStore("costco"))
         assertEquals(settings, settings.withStore(" "))
         assertEquals(listOf("Walmart"), settings.withoutStore("COSTCO").stores)
-        assertEquals(listOf("Walmart", "Costco"), settings.withStoreEarlier("walmart").stores)
-        assertEquals(settings, settings.withStoreEarlier("Costco"))
-        assertEquals(settings, settings.withStoreEarlier("Indigo"))
     }
 
     @Test
@@ -132,31 +129,21 @@ class ArrangementTest {
 
         assertEquals(listOf("Costco", "Walmart"), settings.storeChoices())
         assertEquals(listOf("Costco", "Walmart"), settings.storeChoices("costco"))
-        assertEquals(listOf("Costco", "Walmart", "Corner shop"), settings.storeChoices("Corner shop"))
-        assertEquals(listOf("Costco", "Walmart", "Corner shop", "Michael's"), settings.storesToShow(stocked))
+        assertEquals(listOf("Corner shop", "Costco", "Walmart"), settings.storeChoices("Corner shop"))
+        assertEquals(listOf("Corner shop", "Costco", "Michael's", "Walmart"), settings.storesToShow(stocked))
+    }
+
+    @Test
+    fun storesAreOfferedInAlphabeticalOrderWhateverTheirCase() {
+        val settings = Settings(stores = listOf("Walmart", "ikea", "Costco", "Indigo"))
+
+        assertEquals(listOf("Costco", "ikea", "Indigo", "Walmart"), settings.storeChoices())
+        assertEquals(listOf("Costco", "ikea", "Indigo", "Walmart"), settings.storesToShow(ShoppingList()))
     }
 
     @Test
     fun theSettingsStartWithTheDefaultStores() {
         assertEquals(DEFAULT_STORES, Settings().stores)
         assertEquals(DEFAULT_STORES.size, DEFAULT_STORES.map(::storeKey).toSet().size)
-    }
-
-    @Test
-    fun theStoresToAddAtComeInOrderOfUseThenInTheSettingsOrder() {
-        val settings = Settings(stores = listOf("Costco", "Walmart", "Loblaws", "Indigo"))
-        val used = ShoppingList()
-            .add("Milk", now = 100, store = "Loblaws")
-            .add("Glue", now = 101, store = "walmart")
-            .add("Eggs", now = 102, store = "Loblaws")
-            .add("Book", now = 103, store = "Corner shop")
-
-        assertEquals(listOf("Costco", "Walmart", "Loblaws", "Indigo"), settings.storesByUse(ShoppingList()))
-        assertEquals(listOf("Loblaws", "Walmart", "Costco", "Indigo"), settings.storesByUse(used))
-        // A store is used again when an item there is ticked off.
-        assertEquals(listOf("Walmart", "Loblaws", "Costco", "Indigo"), settings.storesByUse(used.tick("glue", now = 200)))
-        // A store the settings don't name is offered only while it is picked.
-        assertEquals(listOf("Corner shop", "Loblaws", "Walmart", "Costco", "Indigo"), settings.storesByUse(used, current = "Corner shop"))
-        assertEquals(listOf("Loblaws", "Walmart", "Costco", "Indigo", "Bakery"), settings.storesByUse(used, current = "Bakery"))
     }
 }

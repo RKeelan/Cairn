@@ -48,7 +48,6 @@
     <string name="order_by_store">By store</string>
     <string name="stores">Stores</string>
     <string name="add_store">Add a store</string>
-    <string name="move_earlier">Move %s up</string>
     <string name="remove_store">Remove %s</string>
     <string name="account">Account</string>
     <string name="sign_out">Sign out</string>

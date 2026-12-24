@@ -50,7 +50,7 @@ class WatchFeedTest {
         val stocked = list.edit("milk", "Milk", Amount.NONE, now = 300, store = "Costco").edit("bread", "Bread", Amount.NONE, now = 301, store = "Loblaws")
 
         val costco = watchList(stocked, Settings(shown = StoreFilter.At("Costco")))
-        val byStore = watchList(stocked, Settings(order = Order.BY_STORE, stores = listOf("Loblaws", "Costco")))
+        val byStore = watchList(stocked.edit("milk", "Milk", Amount.NONE, now = 302, store = "Walmart"), Settings(order = Order.BY_STORE))
 
         assertEquals(listOf("Milk"), names(costco.needed))
         assertEquals(emptyList<String>(), names(costco.bought))
