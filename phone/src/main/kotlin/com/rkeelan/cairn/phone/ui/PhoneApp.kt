@@ -126,7 +126,6 @@ private fun SignedIn(state: UiState.Ready, model: CairnViewModel, snackbars: Sna
             onOrder = model::setOrder,
             onAddStore = model::addStore,
             onRemoveStore = model::removeStore,
-            onMoveStoreEarlier = model::moveStoreEarlier,
             onSignOut = model::signOut,
             onBack = { screen = Screen.LIST },
         )

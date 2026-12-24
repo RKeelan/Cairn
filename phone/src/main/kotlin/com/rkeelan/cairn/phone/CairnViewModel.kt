@@ -170,9 +170,6 @@ class CairnViewModel(private val repository: ListRepository, private val server:
         if (addingAt.value?.let(::storeKey) == storeKey(store)) addingAt.value = null
     }
 
-    /** Moves [store] one place earlier, which is where the list arranged by store shows its items. */
-    fun moveStoreEarlier(store: String) = changeSettings { withStoreEarlier(store) }
-
     fun selectList(id: String) {
         boughtShown.value = Arrangement.BOUGHT_PAGE
         viewModelScope.launch {

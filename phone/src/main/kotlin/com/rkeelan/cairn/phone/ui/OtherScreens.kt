@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -143,7 +142,6 @@ fun SettingsScreen(
     onOrder: (Order) -> Unit,
     onAddStore: (String) -> Unit,
     onRemoveStore: (String) -> Unit,
-    onMoveStoreEarlier: (String) -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -174,18 +172,11 @@ fun SettingsScreen(
                 }
             }
             item(key = "stores") { Heading(stringResource(R.string.stores)) }
-            itemsIndexed(state.settings.stores, key = { _, store -> "store:$store" }) { index, store ->
+            items(state.settings.storeChoices(), key = { "store:$it" }) { store ->
                 ListItem(
                     trailingContent = {
-                        Row {
-                            if (index > 0) {
-                                IconButton(onClick = { onMoveStoreEarlier(store) }) {
-                                    Icon(painterResource(R.drawable.ic_arrow_upward), contentDescription = stringResource(R.string.move_earlier, store))
-                                }
-                            }
-                            IconButton(onClick = { onRemoveStore(store) }) {
-                                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.remove_store, store))
-                            }
+                        IconButton(onClick = { onRemoveStore(store) }) {
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.remove_store, store))
                         }
                     },
                     modifier = Modifier.animateItem(),

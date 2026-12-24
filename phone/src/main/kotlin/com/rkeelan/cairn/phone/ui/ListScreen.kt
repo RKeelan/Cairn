@@ -151,7 +151,7 @@ fun ListScreen(
             AddBar(
                 list = state.list,
                 store = state.addingAt,
-                stores = remember(state.list, state.settings, state.addingAt) { state.settings.storesByUse(state.list, state.addingAt) },
+                stores = remember(state.settings, state.addingAt) { state.settings.storeChoices(state.addingAt) },
                 onPick = onAddAt,
                 onAdd = { name, amount ->
                     onAdd(name, amount)
@@ -453,7 +453,7 @@ private fun EditDialog(item: Item, stores: List<String>, onSave: (name: String, 
     )
 }
 
-/** A button that names the [chosen] store, or says there is none, and opens a menu of [stores] to choose from, with no store first. */
+/** A button that names the [chosen] store, or says there is none, and opens a menu of [stores] to choose from, with no store last. */
 @Composable
 private fun StorePicker(chosen: String?, stores: List<String>, onPick: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -465,7 +465,7 @@ private fun StorePicker(chosen: String?, stores: List<String>, onPick: (String?)
                 Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                (listOf<String?>(null) + stores).forEach { store ->
+                (stores + null).forEach { store ->
                     DropdownMenuItem(
                         text = { Text(store ?: stringResource(R.string.no_store)) },
                         onClick = {

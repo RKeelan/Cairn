@@ -349,10 +349,9 @@ class CairnViewModelTest {
         val phone = device(ADA)
 
         phone.addStore("Corner shop")
-        phone.moveStoreEarlier("Corner shop")
         phone.removeStore("Dollarama")
 
-        val expected = DEFAULT_STORES.drop(1).dropLast(1) + "Corner shop" + DEFAULT_STORES.last()
+        val expected = DEFAULT_STORES - "Dollarama" + "Corner shop"
         assertEquals(expected, phone.ready.settings.stores)
         assertEquals(expected, settings.settings.value.stores)
     }
