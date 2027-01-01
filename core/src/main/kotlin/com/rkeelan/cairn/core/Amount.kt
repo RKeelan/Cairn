@@ -17,9 +17,9 @@ data class Amount(val quantity: Double? = null, val unit: String? = null) {
 
     /** The amount as the list shows it, such as "2 cups", "0.5 kg" or "box", and empty for none. */
     override fun toString(): String {
-        val number = quantity?.let(::format)
-        val words = unit?.let { if (quantity != null && quantity != 1.0) plurals[it] ?: it else it }
-        return listOfNotNull(number, words).joinToString(" ")
+        val shown = quantity?.let(::rounded)
+        val words = unit?.let { if (shown != null && shown != 1.0) plurals[it] ?: it else it }
+        return listOfNotNull(shown?.let(::format), words).joinToString(" ")
     }
 
     companion object {
@@ -87,6 +87,9 @@ data class Amount(val quantity: Double? = null, val unit: String? = null) {
             }
             return text.replace(',', '.').toDoubleOrNull()
         }
+
+        // To three decimals, as the list shows it, and never to zero.
+        private fun rounded(quantity: Double): Double = maxOf(Math.round(quantity * 1000) / 1000.0, 0.001)
 
         private fun format(quantity: Double): String {
             if (quantity % 1.0 == 0.0) return quantity.toLong().toString()
