@@ -4,7 +4,7 @@ Cairn is a shopping list for Android phones and Wear OS watches. `README.md` des
 
 ## Commands
 
-Run `./gradlew check` before handing work off. It runs ktlint, the unit tests, the coverage check and Android Lint, as CI does. `./gradlew ktlintFormat` fixes formatting.
+Before handing work off, run `./gradlew ktlintCheck` and the tests that cover the change. `./gradlew check` runs ktlint, all the unit tests, the coverage check and Android Lint, as CI does. `./gradlew ktlintFormat` fixes formatting.
 
 CI also runs `./gradlew :core:integrationTest` against a local Supabase stack. Run it after changing anything in `supabase/` or in `SupabaseServer`.
 
