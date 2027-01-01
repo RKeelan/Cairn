@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kover)
     alias(libs.plugins.ktlint)
-    // The fake server and the in-memory store, which :core's tests and the Android modules' run against.
+    // The fake server and the in-memory store, which :core's tests and :phone's run against.
     `java-test-fixtures`
 }
 
@@ -42,6 +42,10 @@ tasks.register<Test>("integrationTest") {
 
 kover {
     currentProject {
+        sources {
+            // The fakes are there for the tests, and are not code the tests should cover.
+            excludedSourceSets.add("testFixtures")
+        }
         instrumentation {
             // Coverage counts the unit tests alone. Without this, Kover would also run the integration tests whenever it reports.
             disabledForTestTasks.add("integrationTest")
